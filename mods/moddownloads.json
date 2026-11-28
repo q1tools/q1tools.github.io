@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-06",
+  "updated": "2026-11-28",
   "mods": [
     {
       "id": "ad",
@@ -68,6 +68,19 @@
       }
     },
     {
+      "id": "contract",
+      "title": "Contract Revoked",
+      "tag": "contract-1.0",
+      "install_dir": "contract",
+      "size": "6.91 MB",
+      "asset": {
+        "filename": "contract.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/contract-1.0/contract.zip",
+        "sha256": "d92b993b0366d9984229e334730139659d05c044bd3a6194d0d1aca622eb61b0",
+        "size": "6.91 MB"
+      }
+    },
+    {
       "id": "dmd",
       "title": "Deathmatch Dimension",
       "tag": "dmd-1.02",
@@ -107,6 +120,45 @@
       }
     },
     {
+      "id": "eod3.0",
+      "title": "Empire of Disorder",
+      "tag": "eod3.0-3.0",
+      "install_dir": "eod3.0",
+      "size": "57.9 MB",
+      "asset": {
+        "filename": "toneodspmp3_3.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/eod3.0-3.0/toneodspmp3_3.zip",
+        "sha256": "6c16a50f35b7a2b2b15b55a4cbe9aacba0a45eab410d384551c40067093fc2d6",
+        "size": "57.9 MB"
+      }
+    },
+    {
+      "id": "eoe",
+      "title": "Epochs of Enmity",
+      "tag": "eoe-1.0",
+      "install_dir": "eoe",
+      "size": "91.1 MB",
+      "asset": {
+        "filename": "eoe.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/eoe-1.0/eoe.zip",
+        "sha256": "78039e2132b59dd08a8ddb19340c0e0606d4e7eeacb0d9c4e323ca98e694d57e",
+        "size": "91.1 MB"
+      }
+    },
+    {
+      "id": "func_mapjamx",
+      "title": "Map Jam X Insomnia",
+      "tag": "func_mapjamx-1",
+      "install_dir": "func_mapjamx",
+      "size": "110 MB",
+      "asset": {
+        "filename": "func_mapjamx.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/func_mapjamx-1/func_mapjamx.zip",
+        "sha256": "f5e40a5998e8671c89598cb14d04e2a4f6b032d480c9de47e76875466651a675",
+        "size": "110 MB"
+      }
+    },
+    {
       "id": "honey",
       "title": "Honey",
       "tag": "honey-1",
@@ -143,6 +195,19 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/immortal-1.9/immortal_v1_9.zip",
         "sha256": "a04aee22a146df6dd97db37932c7c96028307dab4f6f96e15944bd0e5006bd5b",
         "size": "357 MB"
+      }
+    },
+    {
+      "id": "insomnia",
+      "title": "Insomnia",
+      "tag": "insomnia-1",
+      "install_dir": "insomnia",
+      "size": "6.47 MB",
+      "asset": {
+        "filename": "czg07.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/insomnia-1/czg07.zip",
+        "sha256": "38ee9811a6181f4b302ded52f1eade9fa131b2f7e0de801615aa9234beb39257",
+        "size": "6.47 MB"
       }
     },
     {
@@ -323,6 +388,19 @@
       }
     },
     {
+      "id": "retrojam7",
+      "title": "Koohoo Retro Jam",
+      "tag": "retrojam7-1",
+      "install_dir": "retrojam7",
+      "size": "34.3 MB",
+      "asset": {
+        "filename": "retrojam7.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/retrojam7-1/retrojam7.zip",
+        "sha256": "bb80595c90b64c7c0cf04f6272d509ccbb699774bb05af8f25630554e1f69e50",
+        "size": "34.3 MB"
+      }
+    },
+    {
       "id": "rk",
       "title": "Raven Keep 1.0.1",
       "tag": "rk-1.0.1",
@@ -414,6 +492,19 @@
       }
     },
     {
+      "id": "sm218",
+      "title": "Elder World Jam",
+      "tag": "sm218-1",
+      "install_dir": "sm218",
+      "size": "12.8 MB",
+      "asset": {
+        "filename": "sm218.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/sm218-1/sm218.zip",
+        "sha256": "6ac9e28d7b06f2c0f3ae012f1ae0f9141733fc2838703bb2f98dcd150806c771",
+        "size": "12.8 MB"
+      }
+    },
+    {
       "id": "sp",
       "title": "Snack Pack 3",
       "tag": "sp-3",
@@ -424,6 +515,19 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/sp-3/snack3.zip",
         "sha256": "c92c3a22d0df88190c81e645bd23f3e065106c6895d34af92b02aed54aace6d4",
         "size": "74.9 MB"
+      }
+    },
+    {
+      "id": "squire",
+      "title": "Squire of Time",
+      "tag": "squire-1",
+      "install_dir": "squire",
+      "size": "33.3 MB",
+      "asset": {
+        "filename": "squireot.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/squire-1/squireot.zip",
+        "sha256": "1f8fea232486934ae343d6ba6c0a7fde814400f0fbe8274eff9a71c51948e52f",
+        "size": "33.3 MB"
       }
     },
     {
@@ -463,6 +567,19 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/tremor-1.04/tremor.zip",
         "sha256": "3f994a3915b4a664d08ec176106dfc19a6e403517c40a1240a80418549494c00",
         "size": "105 MB"
+      }
+    },
+    {
+      "id": "ttb",
+      "title": "Time to Belong",
+      "tag": "ttb-1.01",
+      "install_dir": "ttb",
+      "size": "6.28 MB",
+      "asset": {
+        "filename": "ttb101.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/ttb-1.01/ttb101.zip",
+        "sha256": "ffc58e47d9475ba9896988c33c3ab0bb0dc352a2513deed51922fba544a8da78",
+        "size": "6.28 MB"
       }
     },
     {
