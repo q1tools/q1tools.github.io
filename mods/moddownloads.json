@@ -185,6 +185,19 @@
       }
     },
     {
+      "id": "ikspq",
+      "title": "IKSPQ",
+      "tag": "ikspq-qssm1",
+      "install_dir": "ikspq",
+      "size": "2.53 MB",
+      "asset": {
+        "filename": "ikspq-qssm.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/ikspq-qssm1/ikspq-qssm.zip",
+        "sha256": "0a630ce4a63e376bae57ceb235193971e5ff6376bfd4b73e4b8877f75fa646a0",
+        "size": "2.53 MB"
+      }
+    },
+    {
       "id": "immortal",
       "title": "The Immortal Lock",
       "tag": "immortal-1.9",
@@ -286,6 +299,32 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/meatjam-1.4/meatjam_v1_4.zip",
         "sha256": "469c03ff2ccbb3d139a1e8e820177023d6fecebc9dfcd60df55d351777ce51d4",
         "size": "580 MB"
+      }
+    },
+    {
+      "id": "moon",
+      "title": "ReProject MOON",
+      "tag": "moon-0.29kf-qssm1",
+      "install_dir": "moon",
+      "size": "2.59 MB",
+      "asset": {
+        "filename": "reproject-moon-qssm.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/moon-0.29kf-qssm1/reproject-moon-qssm.zip",
+        "sha256": "eabb180a46be2faa596f588f18a48593cb54a086d6d41a8350c07abda4bf0de6",
+        "size": "2.59 MB"
+      }
+    },
+    {
+      "id": "oum",
+      "title": "Operation: Urth Majik",
+      "tag": "oum-qssm1",
+      "install_dir": "oum",
+      "size": "10.2 MB",
+      "asset": {
+        "filename": "oum-qssm.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/oum-qssm1/oum-qssm.zip",
+        "sha256": "405b3c1aadbf54b62667a86edaceaccc41d0cecb0d0639a9d61afe7cb47fa82f",
+        "size": "10.2 MB"
       }
     },
     {
@@ -541,6 +580,19 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/tcj2022-3/tcj_r3.zip",
         "sha256": "0fc8f530297f27b1360f05ae59d8facd3a9aedf153ac4d02dc7af882f0b78e1e",
         "size": "260 MB"
+      }
+    },
+    {
+      "id": "terra",
+      "title": "Terra",
+      "tag": "terra-qssm1",
+      "install_dir": "terra",
+      "size": "3.25 MB",
+      "asset": {
+        "filename": "terra-qssm.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/terra-qssm1/terra-qssm.zip",
+        "sha256": "9d7b1ff9e4f7c196836cd57d50ebb90fffc94f93a614e87a9179200323ae45e0",
+        "size": "3.25 MB"
       }
     },
     {
