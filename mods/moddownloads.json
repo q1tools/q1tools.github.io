@@ -42,6 +42,19 @@
       }
     },
     {
+      "id": "bbelief",
+      "title": "Beyond Belief",
+      "tag": "bbelief-1.0",
+      "install_dir": "bbelief",
+      "size": "6.98 MB",
+      "asset": {
+        "filename": "bbelief.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/bbelief-1.0/bbelief.zip",
+        "sha256": "0cbcf6681952c51e44aecac54b57466a094d7b7701062d364291b5976874b721",
+        "size": "6.98 MB"
+      }
+    },
+    {
       "id": "blockquake",
       "title": "Block Quake",
       "tag": "blockquake-l",
