@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "mods": [
     {
       "id": "ad",
@@ -325,6 +325,19 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/moon-0.29kf-qssm1/reproject-moon-qssm.zip",
         "sha256": "eabb180a46be2faa596f588f18a48593cb54a086d6d41a8350c07abda4bf0de6",
         "size": "2.59 MB"
+      }
+    },
+    {
+      "id": "ne_ruins",
+      "title": "The Altar of Storms",
+      "tag": "ne_ruins-1",
+      "install_dir": "ne_ruins",
+      "size": "46.6 MB",
+      "asset": {
+        "filename": "ne_ruins.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/ne_ruins-1/ne_ruins.zip",
+        "sha256": "582bfaa3049c18416a276ee40597c22e91a3362be12d585b9491d1c1d90257de",
+        "size": "46.6 MB"
       }
     },
     {
