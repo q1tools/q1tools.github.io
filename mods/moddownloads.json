@@ -453,6 +453,19 @@
       }
     },
     {
+      "id": "quoth",
+      "title": "Quoth 2.2",
+      "tag": "quoth-2.2",
+      "install_dir": "quoth",
+      "size": "54.8 MB",
+      "asset": {
+        "filename": "quoth2pt2full_2.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/quoth-2.2/quoth2pt2full_2.zip",
+        "sha256": "9fce1af35ef7f635990be949d75f7faa18cc198bc19d9adc7d0575e234ab1139",
+        "size": "54.8 MB"
+      }
+    },
+    {
       "id": "retrojam7",
       "title": "Koohoo Retro Jam",
       "tag": "retrojam7-1",
@@ -671,6 +684,32 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/xmasjam2020-1/xmasjam2020.zip",
         "sha256": "6755b682db4d2fcd3e92dee61b7975468a2807abc2a93f29051835e7e33aec69",
         "size": "386 MB"
+      }
+    },
+    {
+      "id": "zendar",
+      "title": "The Horde of Zendar",
+      "tag": "zendar-1d",
+      "install_dir": "zendar",
+      "size": "10.3 MB",
+      "asset": {
+        "filename": "zendar1d.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/zendar-1d/zendar1d.zip",
+        "sha256": "12daa6efad4287376b450014509b1c31a9147113d4e2ec407a03b5c577b061d6",
+        "size": "10.3 MB"
+      }
+    },
+    {
+      "id": "zer",
+      "title": "Zerstörer: Testament of the Destroyer",
+      "tag": "zer-1",
+      "install_dir": "zer",
+      "size": "11.5 MB",
+      "asset": {
+        "filename": "zer.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/zer-1/zer.zip",
+        "sha256": "e1f7b48e210e56c793105497439c88dc2ada1bd2bbb8be5947ec2f99f0965797",
+        "size": "11.5 MB"
       }
     }
   ]
