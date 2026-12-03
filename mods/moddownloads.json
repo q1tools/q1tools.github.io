@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-29",
+  "updated": "2026-12-03",
   "mods": [
     {
       "id": "ad",
@@ -182,6 +182,21 @@
         "url": "https://github.com/q1tools/q1tools.github.io/releases/download/honey-1/honey.zip",
         "sha256": "323d08307455a302ace09f33d47e558c73e35c5e0409e81531ad0b27d561b0d9",
         "size": "20.5 MB"
+      }
+    },
+    {
+      "id": "hrot_jam",
+      "title": "HROT Jam",
+      "tag": "hrot_jam-20261203",
+      "install_dir": "hrot_jam",
+      "description": "HROT-inspired Quake total conversion and community jam, with 23 maps plus a start map.",
+      "size": "392 MB",
+      "asset": {
+        "filename": "hrot_jam.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/hrot_jam-20261203/hrot_jam.zip",
+        "sha256": "1aa0bb3866567868aec19d6b521affa4ef7c903e293544bca017a06c22a7f8f6",
+        "size": "392 MB",
+        "size_bytes": 410657129
       }
     },
     {
