@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "mods": [
     {
       "id": "ad",
@@ -193,11 +193,12 @@
       "size": "392 MB",
       "asset": {
         "filename": "hrot_jam.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/hrot_jam-20261203/hrot_jam.zip",
-        "sha256": "1aa0bb3866567868aec19d6b521affa4ef7c903e293544bca017a06c22a7f8f6",
+        "url": "https://www.slipseer.com/index.php?resources/hrot-jam.687/download",
+        "sha256": "9561950241e36a568672721da5735cbdf0816558b330aeb397a0d8c9b84eff5e",
         "size": "392 MB",
-        "size_bytes": 410657129
-      }
+        "size_bytes": 410657131
+      },
+      "source_url": "https://www.slipseer.com/index.php?resources/hrot-jam.687/"
     },
     {
       "id": "hwjam2",
@@ -308,13 +309,15 @@
       "title": "Minecraft Jam 2",
       "tag": "mcj2-1",
       "install_dir": "mcj2",
-      "size": "106 MB",
+      "size": "100 MB",
       "asset": {
-        "filename": "minecraft_jam2.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/mcj2-1/minecraft_jam2.zip",
-        "sha256": "2aabcf5da5422d52caafad7822a570f4862e50805c38b84d7a6545030ca68542",
-        "size": "106 MB"
-      }
+        "filename": "mcj2_upd1.zip",
+        "url": "https://www.slipseer.com/index.php?resources/minecraft-jam-2.648/download",
+        "sha256": "61f5dae4b21ebccdb2a8fd0c6f52b49c136a49703f4f3499a0c164c8a422bf64",
+        "size": "100 MB",
+        "size_bytes": 105323403
+      },
+      "source_url": "https://www.slipseer.com/index.php?resources/minecraft-jam-2.648/"
     },
     {
       "id": "meatjam",
