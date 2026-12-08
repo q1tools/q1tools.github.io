@@ -568,22 +568,39 @@
         };
     }
 
-    function parseSaveFileText(text, file) {
-        const warnings = [];
-        const normalized = String(text || '')
-            .replace(/^\uFEFF/, '')
-            .replace(/\r\n?/g, '\n');
-
-        if (!normalized.trim()) {
-            throw new Error('The file is empty.');
+    // One character per byte, so Quake's high-bit (coloured) characters survive conversion.
+    function bytesToBinaryString(bytes) {
+        let output = '';
+        for (let offset = 0; offset < bytes.length; offset += 8192) {
+            output += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 8192));
         }
+        return output;
+    }
 
-        let mainText = normalized;
-        let extendedBlock = null;
+    function binaryStringToBytes(text) {
+        return Uint8Array.from(text, (character) => character.charCodeAt(0));
+    }
+
+    function splitSaveText(text) {
+        const normalized = String(text || '')
+            .replace(/^(?:\uFEFF|\u00EF\u00BB\u00BF)/, '')
+            .replace(/\r\n?/g, '\n');
         const extendedMatch = normalized.match(/\/\*\n([\s\S]*?)\*\/\s*$/);
-        if (extendedMatch && typeof extendedMatch.index === 'number') {
-            mainText = normalized.slice(0, extendedMatch.index).trimEnd();
-            extendedBlock = extendedMatch[1];
+        if (!extendedMatch) {
+            return { mainText: normalized, extendedBlock: null };
+        }
+        return {
+            mainText: normalized.slice(0, extendedMatch.index).trimEnd(),
+            extendedBlock: extendedMatch[1]
+        };
+    }
+
+    function parseSaveFileText(text, file, binaryText) {
+        const warnings = [];
+        const { mainText, extendedBlock } = splitSaveText(text);
+
+        if (!mainText.trim() && !extendedBlock) {
+            throw new Error('The file is empty.');
         }
 
         const lines = mainText.split('\n');
@@ -673,7 +690,9 @@
             format: isRemasterSave ? 'Remaster' : 'Classic',
             savedGameDir,
             canConvert: isRemasterSave,
-            classicSaveText: isRemasterSave ? createClassicSaveText(lines) : null,
+            classicSaveBytes: isRemasterSave
+                ? binaryStringToBytes(createClassicSaveText(splitSaveText(binaryText).mainText.split('\n')))
+                : null,
             saveComment,
             rawComment,
             mapName,
@@ -1036,11 +1055,12 @@
         const nextResults = [];
         for (const file of accepted) {
             try {
-                const text = await file.text();
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const text = new TextDecoder().decode(bytes);
                 nextResults.push({
                     ok: true,
                     file,
-                    data: parseSaveFileText(text, file)
+                    data: parseSaveFileText(text, file, bytesToBinaryString(bytes))
                 });
             } catch (error) {
                 nextResults.push({
@@ -1088,8 +1108,8 @@
         return String(fileName || 'save.sav').replace(/(\.sav)?$/i, '_classic.sav');
     }
 
-    function downloadTextFile(fileName, text) {
-        const blob = new Blob([text], { type: 'application/octet-stream' });
+    function downloadFile(fileName, bytes) {
+        const blob = new Blob([bytes], { type: 'application/octet-stream' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -1107,12 +1127,12 @@
         }
 
         const item = parsedFiles[Number(button.dataset.convertIndex)];
-        if (!item || !item.ok || !item.data.classicSaveText) {
+        if (!item || !item.ok || !item.data.classicSaveBytes) {
             setStatus('No converted save is available for that file.', 'error');
             return;
         }
 
-        downloadTextFile(convertedSaveName(item.data.fileName), item.data.classicSaveText);
+        downloadFile(convertedSaveName(item.data.fileName), item.data.classicSaveBytes);
         setStatus(`Prepared ${convertedSaveName(item.data.fileName)}.`, 'success');
     }
 

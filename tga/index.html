@@ -157,56 +157,73 @@
             return tgaBlob;
         }
 
-        function processTga2Png(tgaArrayBuffer, filename) {
-            if (!(tgaArrayBuffer instanceof ArrayBuffer)) {
-                console.error('processTga2Png: Argument is not an ArrayBuffer:', tgaArrayBuffer);
-                throw new Error('Argument must be an ArrayBuffer');
+        // Decodes 24/32-bit true-color TGAs, uncompressed (type 2) or RLE (type 10), to top-down RGBA
+        function decodeTga(tgaArrayBuffer) {
+            const src = new Uint8Array(tgaArrayBuffer);
+            const type = src[2];
+            const bits = src[16];
+            if (src.length < 18 || (type !== 2 && type !== 10) || (bits !== 24 && bits !== 32)) {
+                throw new Error('Only 24/32-bit true-color TGA files are supported.');
             }
-            console.log('Starting TGA to PNG conversion');
-            return new Promise((resolve, reject) => {
-                const TGAHEADER = 18;
-                const imgDataOffset = TGAHEADER;
 
-                const tgaDataView = new DataView(tgaArrayBuffer);
+            const width = src[12] | (src[13] << 8);
+            const height = src[14] | (src[15] << 8);
+            if (!width || !height) {
+                throw new Error('The TGA file has no image size.');
+            }
+            const bytesPerPixel = bits / 8;
+            const rightToLeft = (src[17] & 0x10) !== 0;
+            const topToBottom = (src[17] & 0x20) !== 0;
+            const colorMapBytes = src[1] ? (src[5] | (src[6] << 8)) * Math.ceil(src[7] / 8) : 0;
+            let pos = 18 + src[0] + colorMapBytes; // Skip the header, image ID and any color map
 
-                // Check if the TGA is uncompressed and 24-bit
-                if (tgaDataView.getUint8(2) !== 2 || (tgaDataView.getUint8(16) !== 24 && tgaDataView.getUint8(16) !== 32)) {
-                    console.log('Invalid TGA file format');
-                    const errorMessage = `${filename}`;
-                    errorMessages.push(errorMessage); // Add error message to global array
-                    reject('Invalid TGA file. Must be an uncompressed, 24/32-bit image.');
-                    return;
+            const rgba = new Uint8ClampedArray(width * height * 4);
+            const total = width * height;
+            let pixel = 0;
+
+            function writePixel(from) {
+                const column = pixel % width;
+                const row = (pixel - column) / width;
+                const x = rightToLeft ? width - 1 - column : column;
+                const y = topToBottom ? row : height - 1 - row;
+                const to = (y * width + x) * 4;
+                rgba[to] = src[from + 2];
+                rgba[to + 1] = src[from + 1];
+                rgba[to + 2] = src[from];
+                rgba[to + 3] = bytesPerPixel === 4 ? src[from + 3] : 255;
+                pixel++;
+            }
+
+            while (pixel < total) {
+                let count = total;
+                let repeat = false;
+                if (type === 10) {
+                    const packet = src[pos++];
+                    count = Math.min((packet & 0x7f) + 1, total - pixel);
+                    repeat = (packet & 0x80) !== 0;
                 }
+                const length = (repeat ? 1 : count) * bytesPerPixel;
+                if (!(pos + length <= src.length)) {
+                    throw new Error('The TGA file is truncated.');
+                }
+                for (let i = 0; i < count; i++) {
+                    writePixel(repeat ? pos : pos + i * bytesPerPixel);
+                }
+                pos += length;
+            }
 
-                const imgWidth = tgaDataView.getUint16(12, true);
-                const imgHeight = tgaDataView.getUint16(14, true);
-
-                // Create a canvas and context
-                const canvas = document.createElement('canvas');
-                canvas.width = imgWidth;
-                canvas.height = imgHeight;
-                const context = canvas.getContext('2d');
-
-                // Create ImageData to draw on the canvas
-                const imageData = context.createImageData(imgWidth, imgHeight);
-
-// Process TGA pixel data, including alpha if present
-const bytesPerPixel = tgaDataView.getUint8(16) / 8;
-    for (let y = 0; y < imgHeight; y++) {
-        for (let x = 0; x < imgWidth; x++) {
-            const tgaPixelIndex = imgDataOffset + ((imgHeight - 1 - y) * imgWidth + x) * bytesPerPixel;
-            const r = tgaDataView.getUint8(tgaPixelIndex + 2);
-            const g = tgaDataView.getUint8(tgaPixelIndex + 1);
-            const b = tgaDataView.getUint8(tgaPixelIndex);
-            const a = bytesPerPixel === 4 ? tgaDataView.getUint8(tgaPixelIndex + 3) : 255;
-
-            const canvasPixelIndex = (y * imgWidth + x) * 4;
-            imageData.data[canvasPixelIndex] = r;     // Red
-            imageData.data[canvasPixelIndex + 1] = g; // Green
-            imageData.data[canvasPixelIndex + 2] = b; // Blue
-            imageData.data[canvasPixelIndex + 3] = a; // Alpha
+            return { width, height, rgba };
         }
-    }
+
+        function processTga2Png(tgaArrayBuffer) {
+            return new Promise((resolve, reject) => {
+                const { width, height, rgba } = decodeTga(tgaArrayBuffer);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext('2d');
+                const imageData = new ImageData(rgba, width, height);
 
                 // Draw ImageData to canvas
                 context.putImageData(imageData, 0, 0);
@@ -222,6 +239,15 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                     }
                 }, 'image/png');
             });
+        }
+
+        function isTgaName(name) {
+            return /\.tga$/i.test(name);
+        }
+
+        function showConversionError(file, error) {
+            console.error('Error converting:', file.name, error);
+            alert(`Could not convert ${file.name}: ${(error && error.message) || error}`);
         }
 
         // Single drop zone handling both PNG and TGA files
@@ -258,16 +284,16 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                 processPng2Tga(file).then(tgaBlob => {
                     downloadBlob(tgaBlob, filenameWithoutExtension + '.tga');
                 }).catch(error => {
-                    console.error('Error converting PNG to TGA:', error);
+                    showConversionError(file, error);
                 });
-            } else if (file.type === 'image/tga' || file.name.endsWith('.tga')) {
+            } else if (file.type === 'image/tga' || isTgaName(file.name)) {
                 const reader = new FileReader();
                 reader.onload = function (e) {
                     const arrayBuffer = e.target.result;
                     processTga2Png(arrayBuffer).then(pngBlob => {
                         downloadBlob(pngBlob, filenameWithoutExtension + '.png');
                     }).catch(error => {
-                        console.error('Error converting TGA to PNG:', error);
+                        showConversionError(file, error);
                     });
                 };
                 reader.readAsArrayBuffer(file);
@@ -289,16 +315,16 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                     processPng2Tga(file).then(tgaBlob => {
                         downloadBlob(tgaBlob, filenameWithoutExtension + '.tga');
                     }).catch(error => {
-                        console.error('Error converting PNG to TGA:', error);
+                        showConversionError(file, error);
                     });
-                } else if (file.type === 'image/tga' || file.name.endsWith('.tga')) {
+                } else if (file.type === 'image/tga' || isTgaName(file.name)) {
                     const reader = new FileReader();
                     reader.onload = function (event) {
                         const arrayBuffer = event.target.result;
                         processTga2Png(arrayBuffer).then(pngBlob => {
                             downloadBlob(pngBlob, filenameWithoutExtension + '.png');
                         }).catch(error => {
-                            console.error('Error converting TGA to PNG:', error);
+                            showConversionError(file, error);
                         });
                     };
                     reader.readAsArrayBuffer(file);
@@ -330,7 +356,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                     console.log('TGA Blob created:', tgaBlob); // Verify Blob creation
                     zip.file(pathWithoutFolder.replace(/\.png$/i, '.tga'), tgaBlob);
                     return true; // Successful processing
-                } else if (file.type === 'image/tga' || file.name.endsWith('.tga')) {
+                } else if (file.type === 'image/tga' || isTgaName(file.name)) {
                     const arrayBuffer = await readFileAsArrayBuffer(file);
                     const pngBlob = await processTga2Png(arrayBuffer, file.name);
                     console.log('PNG Blob created:', pngBlob); // Verify Blob creation
@@ -342,6 +368,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                 }
             } catch (error) {
                 console.error('Error processing file:', pathWithoutFolder, error);
+                errorMessages.push(`${file.name}: ${(error && error.message) || error}`);
                 return false; // Error in processing
             }
         }
@@ -356,8 +383,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
 
             // Check if there are error messages to display
             if (errorMessages.length > 0) {
-                message += "Invalid TGA file. Must be an uncompressed, 24-bit image:<br>" + errorMessages.join("<br>");
-                message += "<br><br>"; // Add two <br> tags for visual separation
+                message += "Could not convert:\n" + errorMessages.join("\n") + "\n\n";
                 errorMessages = []; // Clear the errorMessages array after displaying
             }
 
@@ -366,7 +392,8 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                 message += `New ZIP file "${zipFileName}" with ${totalFiles} file(s) created. Download initiated!`;
             }
 
-            modalContent.innerHTML = message; // Set the modal content with HTML rendering
+            modalContent.style.whiteSpace = 'pre-line';
+            modalContent.textContent = message.trim();
 
             // Function to hide the modal
             function hideModal() {
@@ -394,7 +421,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
 
         async function processFolder(files) {
             // Check if the folder contains any .tga or .png files
-            const hasValidFiles = Array.from(files).some(file => file.type === 'image/png' || file.name.endsWith('.tga'));
+            const hasValidFiles = Array.from(files).some(file => file.type === 'image/png' || isTgaName(file.name));
 
             if (!hasValidFiles) {
                 alert('No .tga or .png files found in the folder. Please select a folder with valid image files.');
@@ -442,7 +469,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                     console.log('Zip file size:', zipContent.size);
                     downloadBlob(zipContent, folderName + '.zip');
                     console.log('Zip file creation completed:', folderName + '.zip');
-                    showModal(folderName + '.zip', totalFiles);
+                    showModal(folderName + '.zip', processedFiles);
                     errorMessages = [];  // Clear the errorMessages array
 
                 } catch (error) {
@@ -450,6 +477,7 @@ const bytesPerPixel = tgaDataView.getUint8(16) / 8;
                 }
             } else {
                 console.error('No files were processed.');
+                showModal(folderName + '.zip', 0);
             }
 
             document.getElementById('progressWrapper').style.display = 'none';

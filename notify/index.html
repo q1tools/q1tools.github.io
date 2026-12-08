@@ -719,12 +719,16 @@
     function finalWebhookUrl() {
       return webhook.value.trim();
     }
+    function webhookPayload(message) {
+      // Player and host names are untrusted: never let one ping @everyone or a role
+      return JSON.stringify({ content: message, allowed_mentions: { parse: [] } });
+    }
     async function postWebhook(message) {
       const url = finalWebhookUrl();
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: message })
+        body: webhookPayload(message)
       });
       if (!res.ok) {
         const text = await res.text().catch(() => '');
@@ -733,7 +737,7 @@
     }
     function buildCurl(message) {
       const url = finalWebhookUrl();
-      const payload = JSON.stringify({ content: message }).replace(/"/g, '\\"');
+      const payload = webhookPayload(message).replace(/"/g, '\\"');
       return `curl -sS -X POST -H "Content-Type: application/json" --data "${payload}" "${url}"`;
     }
 

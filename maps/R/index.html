@@ -52,42 +52,19 @@
 
 
         function sortTable(column) {
-            let table, rows, switching, i, x, y, shouldSwitch, dir, switchcount = 0;
-            table = document.getElementById("fileTable");
-            switching = true;
-            dir = "asc"; 
-            while (switching) {
-                switching = false;
-                rows = table.getElementsByTagName("TR");
-                for (i = 1; i < (rows.length - 1); i++) {
-                    shouldSwitch = false;
-                    x = rows[i].getElementsByTagName("TD")[column === 'name' ? 0 : 1];
-                    y = rows[i + 1].getElementsByTagName("TD")[column === 'name' ? 0 : 1];
-                    if (dir == "asc") {
-                        if ((column === 'name' && x.textContent.toLowerCase() > y.textContent.toLowerCase()) ||
-                            (column === 'size' && parseFloat(x.textContent) > parseFloat(y.textContent))) {
-                            shouldSwitch = true;
-                            break;
-                        }
-                    } else if (dir == "desc") {
-                        if ((column === 'name' && x.textContent.toLowerCase() < y.textContent.toLowerCase()) ||
-                            (column === 'size' && parseFloat(x.textContent) < parseFloat(y.textContent))) {
-                            shouldSwitch = true;
-                            break;
-                        }
-                    }
-                }
-                if (shouldSwitch) {
-                    rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
-                    switching = true;
-                    switchcount++;
-                } else {
-                    if (switchcount == 0 && dir == "asc") {
-                        dir = "desc";
-                        switching = true;
-                    }
-                }
+            const body = document.getElementById('fileList');
+            const rows = Array.from(body.rows);
+            const key = column === 'size'
+                ? row => Number(row.cells[1].dataset.bytes || -1) // folders have no size
+                : row => row.cells[0].textContent.toLowerCase();
+            const compare = (a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
+
+            const sorted = rows.slice().sort(compare);
+            // Already ascending: flip to descending
+            if (sorted.every((row, i) => row === rows[i])) {
+                sorted.sort((a, b) => compare(b, a));
             }
+            body.append(...sorted);
         }
 
         function formatSize(size) {
@@ -119,6 +96,7 @@
                 link.href = `https://raw.githubusercontent.com/${user}/${repo}/master/${path}/${file.name}`;
                 link.setAttribute('download', '');
                 sizeCell.textContent = formatSize(file.size);
+                sizeCell.dataset.bytes = file.size;
             }
 
             link.textContent = file.name;

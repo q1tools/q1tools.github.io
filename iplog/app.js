@@ -145,87 +145,55 @@
         throw new TypeError("parseIpLogBuffer expects an ArrayBuffer or typed array view.");
     }
 
-    function createNode(addr, nameBytes) {
-        return {
-            addr: addr,
-            nameBytes: nameBytes,
-            parent: null,
-            children: [null, null]
-        };
-    }
-
-    function ipLogAdd(tree, addr, rawNameBytes) {
+    // qss-m keeps these in an unbalanced tree. Grouping by address gives the same
+    // result without the deep recursion a sorted iplog.dat would cause.
+    function ipLogAdd(groups, addr, rawNameBytes) {
         var nameBytes = prepareStoredNameBytes(rawNameBytes);
-        var current;
-        var parent;
-        var direction;
-        var match;
-        var matchCount;
-        var i;
+        var names;
 
         if (nameBytes.length === 0) {
             return "empty";
         }
 
-        current = tree.root;
-        parent = null;
-        match = new Array(MAX_REPETITION);
-        matchCount = 0;
-
-        while (current) {
-            if (current.addr === addr) {
-                if (nameBytesEqual(nameBytes, current.nameBytes)) {
-                    return "duplicate";
-                }
-
-                match[matchCount] = current;
-                matchCount++;
-
-                if (matchCount === MAX_REPETITION) {
-                    for (i = 0; i < MAX_REPETITION - 1; i++) {
-                        match[i].nameBytes = match[i + 1].nameBytes.slice();
-                    }
-                    match[MAX_REPETITION - 1].nameBytes = nameBytes.slice();
-                    return "replaced";
-                }
-            }
-
-            parent = current;
-            direction = addr > current.addr ? 1 : 0;
-            current = current.children[direction];
+        names = groups.get(addr);
+        if (!names) {
+            groups.set(addr, [nameBytes]);
+            return "inserted";
         }
 
-        current = createNode(addr, nameBytes);
-        current.parent = parent;
+        if (names.some(function (existing) { return nameBytesEqual(nameBytes, existing); })) {
+            return "duplicate";
+        }
 
-        if (!parent) {
-            tree.root = current;
-        } else {
-            parent.children[addr > parent.addr ? 1 : 0] = current;
+        names.push(nameBytes);
+        if (names.length > MAX_REPETITION) {
+            names.shift();
+            return "replaced";
         }
 
         return "inserted";
     }
 
-    function dumpTree(root, rows) {
-        if (!root) {
-            return;
-        }
-
-        dumpTree(root.children[0], rows);
-
-        var printableName = printableNameFromBytes(root.nameBytes);
-        rows.push({
-            rowNumber: rows.length + 1,
-            addr: root.addr,
-            address: formatAddress(root.addr),
-            previewCodes: Array.from(root.nameBytes),
-            nameKey: Array.from(root.nameBytes).map(padByte).join(" "),
-            printableName: printableName,
-            searchText: (formatAddress(root.addr) + " " + printableName).toLowerCase()
+    function dumpGroups(groups, rows) {
+        var addresses = Array.from(groups.keys()).sort(function (left, right) {
+            return left - right;
         });
 
-        dumpTree(root.children[1], rows);
+        addresses.forEach(function (addr) {
+            // The tree lists the newest name for an address first.
+            groups.get(addr).slice().reverse().forEach(function (nameBytes) {
+                var printableName = printableNameFromBytes(nameBytes);
+                rows.push({
+                    rowNumber: rows.length + 1,
+                    addr: addr,
+                    address: formatAddress(addr),
+                    previewCodes: Array.from(nameBytes),
+                    nameKey: Array.from(nameBytes).map(padByte).join(" "),
+                    printableName: printableName,
+                    searchText: (formatAddress(addr) + " " + printableName).toLowerCase()
+                });
+            });
+        });
     }
 
     function buildWarnings(stats) {
@@ -255,7 +223,7 @@
     }
 
     function parseIpLogSources(sources) {
-        var tree = { root: null };
+        var groups = new Map();
         var rows = [];
         var stats = {
             rawRecords: 0,
@@ -280,7 +248,7 @@
                 var offset = i * ENTRY_SIZE;
                 var addr = view.getUint32(offset, true);
                 var rawNameBytes = bytes.slice(offset + 4, offset + ENTRY_SIZE);
-                var result = ipLogAdd(tree, addr, rawNameBytes);
+                var result = ipLogAdd(groups, addr, rawNameBytes);
 
                 if (result === "duplicate") {
                     stats.duplicatePairsSkipped++;
@@ -292,7 +260,7 @@
             }
         }
 
-        dumpTree(tree.root, rows);
+        dumpGroups(groups, rows);
 
         return {
             rows: rows,
