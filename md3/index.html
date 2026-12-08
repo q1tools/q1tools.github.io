@@ -136,7 +136,9 @@
                 for (let i = 0; i < header.numSurfaces; i++) {
                     const surfaceHeader = this.parseSurfaceHeader(data, offset);
 
-                    this.parseSurfaceTriangles(data, surfaceHeader, indices, offset);
+                    // Triangle indices are per surface; shift them past the vertices already added
+                    const baseVertex = vertices.length / 3;
+                    this.parseSurfaceTriangles(data, surfaceHeader, indices, offset, baseVertex);
                     this.parseSurfaceUVs(data, surfaceHeader, uvs, offset);
                     this.parseSurfaceVertices(data, surfaceHeader, vertices, normals, offset);
 
@@ -161,14 +163,14 @@
                 };
             }
 
-            parseSurfaceTriangles(data, surfaceHeader, indices, offset) {
+            parseSurfaceTriangles(data, surfaceHeader, indices, offset, baseVertex) {
                 let triangleOffset = offset + surfaceHeader.ofsTriangles;
 
                 for (let i = 0; i < surfaceHeader.numTriangles; i++) {
                     indices.push(
-                        data.getInt32(triangleOffset, true),
-                        data.getInt32(triangleOffset + 4, true),
-                        data.getInt32(triangleOffset + 8, true)
+                        baseVertex + data.getInt32(triangleOffset, true),
+                        baseVertex + data.getInt32(triangleOffset + 4, true),
+                        baseVertex + data.getInt32(triangleOffset + 8, true)
                     );
                     triangleOffset += 12;
                 }
@@ -189,7 +191,8 @@
             parseSurfaceVertices(data, surfaceHeader, vertices, normals, offset) {
                 let vertexOffset = offset + surfaceHeader.ofsXyzNormal;
 
-                for (let i = 0; i < surfaceHeader.numVerts * surfaceHeader.numFrames; i++) {
+                // Only the first frame is shown, which also keeps vertices and UVs the same length
+                for (let i = 0; i < surfaceHeader.numVerts; i++) {
                     vertices.push(
                         data.getInt16(vertexOffset, true) * this.scale,
                         data.getInt16(vertexOffset + 2, true) * this.scale,

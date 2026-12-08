@@ -123,7 +123,7 @@
             <label for="targets">Servers to watch (one per line, host:port)</label>
             <div class="targets-stack">
               <div id="targetsGhost" aria-hidden="true"></div>
-              <textarea id="targets" placeholder="denver.quakeone.com:26000&#10;ohio.quakone.com:26003"></textarea>
+              <textarea id="targets" placeholder="denver.quakeone.com:26000&#10;ohio.quakeone.com:26003"></textarea>
             </div>
           </div>
           <div style="flex:1;">
@@ -296,7 +296,7 @@
     // -------------------- Defaults --------------------
     const DEFAULTS = {
       webhook: '',
-      targets: 'denver.quakeone.com:26000\nohio.quakone.com:26003',
+      targets: 'denver.quakeone.com:26000\nohio.quakeone.com:26003',
       poll: 30,
       minPlayers: 1,
       watchNames: '',
@@ -320,7 +320,8 @@
         }
       } catch (e) { log('[warn] failed to parse cookie: ' + e); }
       webhook.value = s.webhook;
-      targets.value = s.targets;
+      // Earlier versions shipped (and saved) a misspelled default host
+      targets.value = s.targets.replace(/\bohio\.quakone\.com\b/g, 'ohio.quakeone.com');
       poll.value = Math.max(30, Number(s.poll)||30);
       minPlayers.value = s.minPlayers;
       watchNames.value = s.watchNames || '';
@@ -690,6 +691,7 @@
           lastChange: (was !== isActive) ? 'now' : (was ? 'active ' + secondsSince(now) + 's' : '')
         });
 
+        let sendFailed = false;
         if (shouldSend) {
           const plural = count === 1 ? '' : 's';
           const msg = `🚨 ${key} has ${count} player${plural} on **${mapname}**.${hostname ? ' (' + hostname + ')' : ''}\nPlayers: ${names}`;
@@ -703,10 +705,13 @@
               break;
             }
           }
-          catch (e) { log('[error] webhook failed: ' + e); }
+          catch (e) {
+            sendFailed = true;
+            log('[error] webhook failed, will retry next poll: ' + e);
+          }
         }
         wasActive.set(key, isActive);
-        wasAlerted.set(key, isActive && matchesFilter);
+        wasAlerted.set(key, isActive && matchesFilter && !sendFailed);
       }
     }
 

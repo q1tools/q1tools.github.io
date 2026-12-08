@@ -347,6 +347,9 @@
             let directoryEntries = [];
             let fileData = [];
 
+            const encoder = new TextEncoder();
+            const longPaths = [];
+
             // Process each file to create directory entries and collect file data
             files.forEach(file => {
                 let fullPath;
@@ -363,7 +366,14 @@
                     fullPath = file.name; // Default to just the file name
                 }
 
-                let filenamePadded = fullPath.padEnd(56, '\0'); // Pad the filename for alignment
+                // PAK names are a fixed 56 bytes including the terminating null
+                const nameBytes = encoder.encode(fullPath);
+                if (nameBytes.length > 55) {
+                    longPaths.push(fullPath);
+                    return;
+                }
+                let filenamePadded = new Uint8Array(56);
+                filenamePadded.set(nameBytes);
 
                 let fileEntry = {
                     filename: filenamePadded,
@@ -378,6 +388,13 @@
                 // Add the file's data to the fileData array as a Blob
                 fileData.push(new Blob([file], { type: 'application/octet-stream' }));
             });
+
+            if (longPaths.length) {
+                const shown = longPaths.slice(0, 10).join('\n');
+                const more = longPaths.length > 10 ? `\n...and ${longPaths.length - 10} more` : '';
+                alert(`PAK paths can be at most 55 characters. Please shorten:\n\n${shown}${more}`);
+                return null;
+            }
 
             // Calculate the total size of the directory, assuming each entry is 64 bytes
             dirSize = directoryEntries.length * 64;
@@ -459,6 +476,10 @@
 
             // Process the files to create a .pak file using a hypothetical createPAK function
             let pakFileBlob = createPAK(folderFiles);
+            if (!pakFileBlob) {
+                clearFileInput('pakcreator');
+                return;
+            }
 
             // Calculate the total size and number of files
             let totalSize = folderFiles.reduce((acc, file) => acc + file.size, 0);
@@ -519,6 +540,10 @@
 
             const resolvedName = folderName || 'virtual_pak';
             const pakBlob = createPAK(folderFiles);
+            if (!pakBlob) {
+                document.getElementById('loadingCircle').style.display = 'none';
+                return;
+            }
             let virtualFile;
 
             if (typeof File === 'function') {

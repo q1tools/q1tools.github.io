@@ -871,6 +871,8 @@
     }
 
     parseServerInfo(reader) {
+      // A new serverinfo (connect or map change) restarts the signon sequence.
+      this.signon = 0;
       this.protocolPext1 = 0;
       this.protocolPext2 = 0;
       this.protocolFlags = 0;

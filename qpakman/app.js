@@ -30,6 +30,11 @@
         [WAD_TYPES.COMPRESSED, "!"]
     ]);
 
+    const PAK_CONTENT_DIRS = new Set([
+        "demos", "env", "gfx", "locs", "maps", "midi", "models", "music", "particles", "pics",
+        "players", "progs", "scripts", "skins", "sound", "sprites", "textures", "video"
+    ]);
+
     const state = {
         archiveFile: null,
         archive: null,
@@ -164,6 +169,18 @@
 
     function filePath(file) {
         return (file.webkitRelativePath || file.relativePath || file.name || "").replace(/\\/g, "/");
+    }
+
+    // Folder pickers prefix every path with the picked folder's name. Drop it so
+    // picking "mymod" packs "maps/x.bsp", but keep it when the picked folder is
+    // itself a game content folder such as "maps" or "gfx".
+    function pakFilePath(file) {
+        const path = filePath(file);
+        const slash = path.indexOf("/");
+        if (!file.webkitRelativePath || slash < 0 || PAK_CONTENT_DIRS.has(path.slice(0, slash).toLowerCase())) {
+            return path;
+        }
+        return path.slice(slash + 1);
     }
 
     async function readFileBytes(file) {
@@ -875,7 +892,7 @@
         let failures = 0;
         let skipped = 0;
         for (const file of files) {
-            const originalPath = filePath(file);
+            const originalPath = pakFilePath(file);
             if (!originalPath || originalPath.startsWith(".") || originalPath.startsWith("/") || /^[A-Za-z]:/.test(originalPath)) {
                 skipped += 1;
                 log(`Skipped bad path: ${originalPath || file.name}`, "warn");
@@ -1035,13 +1052,14 @@
                     out.push({ name: `${name}.lump`, data: entry.data });
                 } else if (name.toUpperCase() === "CONCHARS" || name.toUpperCase() === "TINYFONT") {
                     const image = decodeRawBlock(entry.data, palette, name);
-                    out.push({ name: outputNameForLump(name), data: await imageToPngBytes(image), type: "image/png" });
+                    out.push({ name: outputNameForLump(entry.name), data: await imageToPngBytes(image), type: "image/png" });
                 } else if (entry.wadType === WAD_TYPES.QPIC) {
                     const image = decodeQpic(entry.data, palette, 255);
-                    out.push({ name: outputNameForLump(name), data: await imageToPngBytes(image), type: "image/png" });
+                    out.push({ name: outputNameForLump(entry.name), data: await imageToPngBytes(image), type: "image/png" });
                 } else if (entry.wadType === WAD_TYPES.MIPTEX) {
                     const decoded = decodeMiptex(entry.data, palette, name);
-                    out.push({ name: outputNameForLump(name, decoded.fullbright), data: await imageToPngBytes(decoded.image), type: "image/png" });
+                    // Use the original name: sanitizing first would lose the * and + prefixes.
+                    out.push({ name: outputNameForLump(entry.name, decoded.fullbright), data: await imageToPngBytes(decoded.image), type: "image/png" });
                 } else {
                     log(`Skipped non-image WAD lump: ${name}`, "warn");
                 }
@@ -1430,7 +1448,7 @@
         return files;
     }
 
-    function renderFilePreview(container, files, emptyText, onRemove) {
+    function renderFilePreview(container, files, emptyText, onRemove, pathOf = filePath) {
         container.innerHTML = "";
         container.classList.toggle("empty", files.length === 0);
         if (!files.length) {
@@ -1441,7 +1459,7 @@
             const row = document.createElement("div");
             row.className = "file-item";
             const strong = document.createElement("strong");
-            strong.textContent = filePath(file);
+            strong.textContent = pathOf(file);
             const meta = document.createElement("div");
             meta.className = "file-meta";
             const span = document.createElement("span");
@@ -1451,7 +1469,7 @@
                 const remove = document.createElement("button");
                 remove.type = "button";
                 remove.className = "file-remove";
-                remove.setAttribute("aria-label", `Remove ${filePath(file)}`);
+                remove.setAttribute("aria-label", `Remove ${pathOf(file)}`);
                 remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
                 remove.addEventListener("click", () => onRemove(index));
                 meta.appendChild(remove);
@@ -1474,7 +1492,7 @@
         ui.clearPak.disabled = files.length === 0;
         renderFilePreview(ui.pakPreview, files, "No files selected.", (index) => {
             setPakFiles(state.pakFiles.filter((_, i) => i !== index));
-        });
+        }, pakFilePath);
     }
 
     function setWadFiles(files) {
