@@ -179,7 +179,7 @@
 
           <section class="authoring-note">
             <h3>No Vertex Colors, But Real Vertex Normals</h3>
-            <p>Neither format stores per-vertex color. A vanilla MDL vertex is three packed position bytes plus one <code>lightnormalindex</code>; an MD3 vertex is three 16-bit positions plus a two-byte encoded normal. There is no color, alpha, or spare attribute channel, so baked ambient occlusion, tint, or dirt has to land in skin texels rather than on vertices. Both formats do carry an authored normal per vertex, at very different resolutions: MDL quantizes to the 162-direction alias normal table, while MD3's latitude/longitude byte pair is much finer. The foliage trick of pointing leaf normals up or outward so a flat card shades like a soft mass therefore works in MDL and is smoother in MD3. Remember that this tool recomputes <code>lightnormalindex</code> from geometry on save, so re-saving a model with hand-authored normals discards them.</p>
+            <p>Neither format stores per-vertex color. A vanilla MDL vertex is three packed position bytes plus one <code>lightnormalindex</code>; an MD3 vertex is three 16-bit positions plus a two-byte encoded normal. There is no color, alpha, or spare attribute channel, so baked ambient occlusion, tint, or dirt has to land in skin texels rather than on vertices. Both formats do carry an authored normal per vertex, at very different resolutions: MDL quantizes to the 162-direction alias normal table, while MD3's latitude/longitude byte pair is much finer. The foliage trick of pointing leaf normals up or outward so a flat card shades like a soft mass therefore works in MDL and is smoother in MD3. Saving preserves valid imported normals by default. Use Normals &amp; Outlines to compare and repair them before export.</p>
           </section>
 
           <section class="authoring-note">
@@ -619,6 +619,36 @@
               <span>Show Normals</span>
             </label>
           </div>
+        </div>
+      </details>
+
+      <details id="outline-panel" class="panel panel-collapsible is-hidden" aria-hidden="true">
+        <summary class="panel-summary"><h2>Normals &amp; Outlines</h2></summary>
+        <div class="panel-collapsible-content">
+          <label for="outline-width">QSS-M r_outline <output id="outline-value" for="outline-width">Off</output></label>
+          <input id="outline-width" type="range" min="0" max="5" step="1" value="0">
+          <p id="outline-stats" class="hint"></p>
+          <label class="checkbox">
+            <input id="outline-highlight" type="checkbox">
+            <span>Highlight split normals</span>
+          </label>
+          <label for="outline-mode">Edit normals across all poses</label>
+          <select id="outline-mode">
+            <option value="repair">Repair QSS-M outlines</option>
+            <option value="geometry">Recalculate from geometry</option>
+            <option value="flat">Optimize flat text and icons</option>
+          </select>
+          <label class="checkbox">
+            <input id="outline-sharp" type="checkbox" checked>
+            <span>Protect sharp edges over 60°</span>
+          </label>
+          <div class="outline-actions">
+            <button type="button" id="outline-apply">Apply</button>
+            <button type="button" id="outline-compare" aria-pressed="false" disabled>Show Before</button>
+            <button type="button" id="outline-restore" disabled>Restore</button>
+          </div>
+          <p id="outline-result" role="status" class="hint"></p>
+          <p class="hint">Save keeps existing normals by default. Repair can soften shading. Show Before only changes the preview.</p>
         </div>
       </details>
 
