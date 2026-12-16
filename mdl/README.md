@@ -23,7 +23,11 @@ Features:
 ## Compatibility notes
 
 - Saving currently writes vanilla `IDPO` / version 6 `.mdl`. Loaded `MD16` models can be viewed, but saving them will repack positions into 8-bit MDL coordinates.
-- On save, per-vertex `lightnormalindex` values are recomputed from geometry instead of preserving the loaded bytes. This keeps generated/exported models lit sensibly, but it is lossy if an artist intentionally baked unusual normals. Generated flat-prism SVG/text exports and the "Optimize Outline Normals" quick fix write silhouette-plane normals for QSS-M's `r_outline` shell expansion.
+- Save preserves valid imported normal indices. Use **Normals & Outlines** to change them. Recalculation uses Quake's clockwise winding. Rotations and nonuniform scaling transform the affected normals, while collapsing geometry recalculates normals for the edited poses.
+- The **r_outline** slider previews QSS-M's normal expansion using the model's per-axis scale and radius. It uses a stencil mask in shaded views. This preview excludes engine fade, map occlusion and item-specific colors. Lowest Z includes the shell across stored poses at the selected width.
+- **Repair QSS-M outlines** averages split normals by corner angle at positions shared across every pose. It never merges geometry or UVs. Protection skips creases over 60° by default. Disable it to smooth box corners too. Opposing sheets and groups with unsupported geometry remain separate. Flat optimization targets thin, Y-facing text and icons.
+- **Show Before** changes the preview only. **Restore** reverts normal edits since the first application. Geometry edits that change normals reset the comparison for the affected poses. Saving while comparing writes the edited normals.
+- Validation checks for split normals, ground clearance at width 5, and UV vertices on skin borders or near other islands. These are review hints. The overlap check reports the first positive-area coplanar intersection in the first packed pose, with a 100,000-pair budget.
 - Classic MDL tools can reject skins taller than 480 pixels even though QSS-M only developer-warns for GL rendering. For broad compatibility, prefer wider atlases over taller ones. Palette indices 224-254 are fullbright; index 255 only works as embedded-skin transparency when the "Index 255 Transparent" flag is enabled.
 - QSS-M discovers replacement skin images beside the model by name: `<model>_<skinidx>`, optional `<model>_<skinidx>_pants`, `<model>_<skinidx>_shirt`, and optional fullbright overlays `<model>_<skinidx>_glow` or `<model>_<skinidx>_luma`. These external images are engine-side assets, not stored inside the MDL file.
 - `MOD_NOLERP`, `MOD_NOSHADOW`, and `MOD_FBRIGHTHACK` are QSS-M runtime extra flags from cvar name lists or hardcoded matching. They are not authorable MDL header flags.
@@ -150,6 +154,12 @@ The repair choices are:
 Practical starting sizes are 40–60 mm for a resin miniature and 100 mm or more for an FDM character. Compact idle/walk poses generally need fewer supports than attacks with extended limbs. Automatic repair makes a slicer-ready closed solid, but it does not generate printer-specific supports; always inspect the layer preview. Neither 3MF nor STL includes the indexed Quake skin, so the result is an uncolored low-poly mesh intended for painting.
 
 ## Tests
+
+Run the normal and outline regression tests with Node.js 18 or newer. Optional file arguments check additional vanilla MDLs through the parser and writer.
+
+```bash
+node tests/outline.test.js
+```
 
 Run the dependency-free print-export tests with:
 

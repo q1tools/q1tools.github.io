@@ -297,6 +297,7 @@
     normalizeFrameIntervals: { id: "normalize-frame-intervals", label: "Normalize Frame Intervals" },
     normalizeSkinIntervals: { id: "normalize-skin-intervals", label: "Normalize Skin Intervals" },
     repairSeamFlags: { id: "repair-seam-flags", label: "Repair Seam Flags" },
+    repairOutline: { id: "repair-outline", label: "Repair Outline Normals" },
     useGeometryLightingNormals: { id: "use-geometry-lighting-normals", label: "Use Geometry Normals" },
     optimizeFlatPrismOutlineNormals: { id: "optimize-flat-prism-outline-normals", label: "Bias Normals For Outline" },
     useUniformFrameTiming: { id: "use-uniform-frame-timing", label: "Use Uniform Frame Timing" },
@@ -440,6 +441,17 @@
     showBoundsToggle: document.getElementById("show-bounds-toggle"),
     showRadiusToggle: document.getElementById("show-radius-toggle"),
     fullbrightToggle: document.getElementById("fullbright-toggle"),
+    outlinePanel: document.getElementById("outline-panel"),
+    outlineWidth: document.getElementById("outline-width"),
+    outlineValue: document.getElementById("outline-value"),
+    outlineStats: document.getElementById("outline-stats"),
+    outlineMode: document.getElementById("outline-mode"),
+    outlineApply: document.getElementById("outline-apply"),
+    outlineCompare: document.getElementById("outline-compare"),
+    outlineRestore: document.getElementById("outline-restore"),
+    outlineHighlight: document.getElementById("outline-highlight"),
+    outlineSharp: document.getElementById("outline-sharp"),
+    outlineResult: document.getElementById("outline-result"),
     showNormalsToggle: document.getElementById("show-normals-toggle"),
     groundPlaneToggle: document.getElementById("ground-plane-toggle"),
     axisToggle: document.getElementById("axis-toggle"),
@@ -529,6 +541,8 @@
     showBoundsOverlay: false,
     showBoundingRadius: false,
     previewFullbrights: true,
+    outlineWidth: 0,
+    compareNormals: false,
     showNormals: false,
     lightAzimuth: 45,
     lightElevation: 60,
@@ -1083,6 +1097,7 @@
     dom.renderModeSelect.addEventListener("change", () => {
       state.renderMode = normalizeRenderMode(dom.renderModeSelect.value);
       syncDisplayControls();
+      updateOutlineControls();
     });
 
     dom.opacityRange.addEventListener("input", () => {
@@ -1117,6 +1132,20 @@
     dom.fullbrightToggle.addEventListener("change", () => {
       state.previewFullbrights = dom.fullbrightToggle.checked;
     });
+
+    dom.outlineWidth.addEventListener("input", () => {
+      state.outlineWidth = Number(dom.outlineWidth.value);
+      updateOutlineControls();
+    });
+    dom.outlineMode.addEventListener("change", updateOutlineControls);
+    dom.outlineApply.addEventListener("click", () => editNormals(dom.outlineMode.value));
+    dom.outlineRestore.addEventListener("click", () => editNormals("restore"));
+    dom.outlineCompare.addEventListener("click", () => {
+      state.compareNormals = !state.compareNormals;
+      state.geometryDirty = true;
+      updateOutlineControls();
+    });
+
 
     dom.showNormalsToggle.addEventListener("change", () => {
       state.showNormals = dom.showNormalsToggle.checked;
@@ -1571,6 +1600,7 @@
       model.render = buildRenderData(model);
       model.frameGroups = buildFrameGroups(model);
       state.model = model;
+      state.compareNormals = false;
       state.currentModelKey = key;
       dom.modelSelect.value = key;
       dom.modelStatus.textContent = asset.path;
@@ -2456,11 +2486,12 @@
       throw new Error("The selected pose has no vertex positions.");
     }
     return {
+      beforeNormals: pose.beforeNormals?.slice(),
       name,
       positions: new Float32Array(pose.positions),
       lightnormalIndices: pose.lightnormalIndices
         ? new Uint8Array(pose.lightnormalIndices)
-        : new Uint8Array(pose.positions.length / 3),
+        : null,
     };
   }
 
@@ -2893,6 +2924,7 @@
       dom.objectToolsPanel,
       dom.lightingPanel,
       dom.displayPanel,
+      dom.outlinePanel,
       dom.screenshotPanel,
       dom.validationPanel,
       dom.printPanel,
@@ -3104,11 +3136,14 @@
       case VALIDATION_FIXES.repairSeamFlags.id:
         repairSeamFlags();
         break;
+      case VALIDATION_FIXES.repairOutline.id:
+        editNormals("repair");
+        break;
       case VALIDATION_FIXES.useGeometryLightingNormals.id:
-        useGeometryLightingNormals();
+        editNormals("geometry");
         break;
       case VALIDATION_FIXES.optimizeFlatPrismOutlineNormals.id:
-        optimizeFlatPrismOutlineNormals();
+        editNormals("flat");
         break;
       case VALIDATION_FIXES.useUniformFrameTiming.id:
         useUniformFrameTiming();
@@ -3246,64 +3281,225 @@
     setSaveStatus(`Repaired seam flags: ${parts.join("; ")}. Save .mdl to export changes.`);
   }
 
-  function optimizeFlatPrismOutlineNormals() {
-    if (!state.model?.poses?.length) {
-      return;
+  function poseNormals(model, pose) {
+    if (pose.lightnormalIndices?.length !== model.numVerts) {
+      pose.lightnormalIndices = computeAliasLightnormalIndices(pose.positions, model.triangles, model.numVerts);
     }
-
-    let updated = 0;
-    state.model.poses.forEach((pose) => {
-      if (!pose?.positions) {
-        return;
-      }
-      const lightnormalIndices = computeFlatPrismMeshLightnormalIndices(
-        pose.positions,
-        state.model.triangles,
-        state.model.numVerts,
-      );
-      if (!lightnormalIndices) {
-        return;
-      }
-      pose.lightnormalIndices = lightnormalIndices;
-      updated += 1;
-    });
-
-    if (!updated) {
-      setSaveStatus("No flat-prism outline normals could be optimized.");
-      return;
-    }
-
-    state.model.exportLightnormalIndices = true;
-    updateValidationPanel();
-    setSaveStatus(`Biased normals toward flat-prism outlines for ${updated} pose${updated === 1 ? "" : "s"}. Save .mdl to export changes.`);
+    return pose.lightnormalIndices;
   }
 
-  function useGeometryLightingNormals() {
-    if (!state.model?.poses?.length) {
-      return;
-    }
-
-    let updated = 0;
-    state.model.poses.forEach((pose) => {
-      if (!pose?.positions) {
-        return;
+  function expandAliasNormals(indices, originalIndices) {
+    const normals = new Float32Array(originalIndices.length * 3);
+    for (let i = 0; i < originalIndices.length; i++) {
+      const index = indices[originalIndices[i]];
+      const base = index < ALIAS_VERTEX_NORMAL_COUNT ? 3 * index : 0;
+      for (let axis = 0; axis < 3; axis++) {
+        normals[i * 3 + axis] = ALIAS_VERTEX_NORMALS[base + axis];
       }
-      pose.lightnormalIndices = computeAliasLightnormalIndices(
-        pose.positions,
-        state.model.triangles,
-        state.model.numVerts,
-      );
-      updated += 1;
-    });
+    }
+    return normals;
+  }
 
-    if (!updated) {
-      setSaveStatus("No geometry normals could be computed.");
+  // Refine groups across poses. Two parts that just touch in one animation
+  // frame must never inherit each other's normals for the rest of the cycle.
+  function coincidentGroups(model) {
+    if (model.render?.sharedPositions) return model.render.sharedPositions;
+    let groups = [Array.from({ length: model.numVerts }, (_, i) => i)];
+    for (const { positions } of model.poses) {
+      const next = [];
+      for (const group of groups) {
+        const buckets = new Map();
+        for (const i of group) {
+          const k = 3 * i;
+          const key = positions[k] + "," + positions[k + 1] + "," + positions[k + 2];
+          const bucket = buckets.get(key);
+          if (bucket) bucket.push(i);
+          else buckets.set(key, [i]);
+        }
+        for (const bucket of buckets.values()) {
+          if (bucket.length > 1) next.push(bucket);
+        }
+      }
+      groups = next;
+      if (!groups.length) break;
+    }
+    if (model.render) model.render.sharedPositions = groups;
+    return groups;
+  }
+
+  function conflictingGroups(model, before = false) {
+    return coincidentGroups(model).filter((group) => model.poses.some((pose) => {
+      const bytes = (before && pose.beforeNormals) || poseNormals(model, pose);
+      return group.some((i) => bytes[i] !== bytes[group[0]]);
+    }));
+  }
+
+  function cornerWeights(model, positions) {
+    const weights = new Float64Array(model.numVerts);
+    for (const { vertIndex: face } of model.triangles) {
+      for (let j = 0; j < 3; j++) {
+        const i = face[j] * 3;
+        const a = face[(j + 1) % 3] * 3;
+        const b = face[(j + 2) % 3] * 3;
+        const ax = positions[a] - positions[i], bx = positions[b] - positions[i];
+        const ay = positions[a + 1] - positions[i + 1], by = positions[b + 1] - positions[i + 1];
+        const az = positions[a + 2] - positions[i + 2], bz = positions[b + 2] - positions[i + 2];
+        const area = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+        if (area > 0) weights[face[j]] += Math.atan2(area, ax * bx + ay * by + az * bz);
+      }
+    }
+    return weights;
+  }
+
+  function repairOutlineNormals(model, groups, protectSharp) {
+    const result = model.poses.map((pose) => poseNormals(model, pose).slice());
+    // Reject the whole trajectory when a seam is unsafe in even one pose.
+    const skipped = new Set();
+    if (!groups.length) return result;
+    model.poses.forEach((pose, p) => {
+      const weights = cornerWeights(model, pose.positions);
+      const bytes = poseNormals(model, pose);
+      for (const group of groups) {
+        if (skipped.has(group) || group.every((i) => bytes[i] === bytes[group[0]])) continue;
+        let x = 0, y = 0, z = 0;
+        const directions = new Set();
+        for (const i of group) {
+          const k = bytes[i] * 3;
+          if (!weights[i] || k >= ALIAS_VERTEX_NORMALS.length) {
+            skipped.add(group);
+            break;
+          }
+          directions.add(k);
+          x += weights[i] * ALIAS_VERTEX_NORMALS[k];
+          y += weights[i] * ALIAS_VERTEX_NORMALS[k + 1];
+          z += weights[i] * ALIAS_VERTEX_NORMALS[k + 2];
+        }
+        // Protect creases over 60 degrees on request. Always leave opposing
+        // sheets alone, even when one side has much more area.
+        const limit = protectSharp ? 0.5 : -0.95;
+        for (const a of directions) {
+          for (const b of directions) {
+            if (b >= a) continue;
+            const dot = ALIAS_VERTEX_NORMALS[a] * ALIAS_VERTEX_NORMALS[b]
+              + ALIAS_VERTEX_NORMALS[a + 1] * ALIAS_VERTEX_NORMALS[b + 1]
+              + ALIAS_VERTEX_NORMALS[a + 2] * ALIAS_VERTEX_NORMALS[b + 2];
+            if (dot < limit) skipped.add(group);
+          }
+          if (skipped.has(group)) break;
+        }
+        if (skipped.has(group) || Math.hypot(x, y, z) < 1e-8) {
+          skipped.add(group);
+          continue;
+        }
+        // QSS-M expands the shell in packed coordinates before applying scale.
+        const [sx, sy, sz] = model.scale;
+        const index = findClosestAliasNormalIndex(x / (sx || 1), y / (sy || 1), z / (sz || 1));
+        for (const i of group) result[p][i] = index;
+      }
+    });
+    for (const group of skipped) {
+      model.poses.forEach((pose, p) => {
+        for (const i of group) result[p][i] = pose.lightnormalIndices[i];
+      });
+    }
+    return result;
+  }
+
+  function outlineStep(model, width) {
+    if (!width) return [0, 0, 0];
+    const radius = model.boundingRadius > 0 ? model.boundingRadius : computeModelOriginRadius(model.render.positionsByPose);
+    const amount = clamp(width, 1, 5) * 50 / (1.5 * Math.max(1, radius));
+    return model.scale.map((s) => s * amount);
+  }
+
+  function floorClearance(model, width, before = false) {
+    const dz = outlineStep(model, width)[2];
+    let floor = Infinity;
+    for (const pose of model.poses) {
+      const bytes = (before && pose.beforeNormals) || poseNormals(model, pose);
+      for (let i = 0; i < model.numVerts; i++) {
+        const k = bytes[i] < ALIAS_VERTEX_NORMAL_COUNT ? bytes[i] * 3 : 0;
+        const z = pose.positions[i * 3 + 2];
+        floor = Math.min(floor, z, z + dz * ALIAS_VERTEX_NORMALS[k + 2]);
+      }
+    }
+    return floor;
+  }
+
+  function updateOutlineControls() {
+    const model = state.model;
+    if (!model) return;
+    const canCompare = model.poses.some((pose) => pose.beforeNormals);
+    state.compareNormals = canCompare && state.compareNormals;
+    dom.outlineCompare.disabled = !canCompare;
+    dom.outlineRestore.disabled = !canCompare;
+    dom.outlineCompare.setAttribute("aria-pressed", String(state.compareNormals));
+    dom.outlineCompare.textContent = state.compareNormals ? "Show After" : "Show Before";
+    dom.outlineSharp.disabled = dom.outlineMode.value !== "repair";
+    dom.outlineValue.textContent = state.outlineWidth || "Off";
+    const groups = conflictingGroups(model, state.compareNormals);
+    const conflicts = new Set();
+    for (const group of groups) {
+      for (const i of group) conflicts.add(i);
+    }
+    model.render.conflictVertices = conflicts;
+    const floor = floorClearance(model, state.outlineWidth, state.compareNormals);
+    const label = state.compareNormals ? "Before (preview only)" : canCompare ? "After" : "Current";
+    let message = "";
+    if (state.outlineWidth && state.renderMode === "wireframe") message = " Switch to a shaded mode for outlines.";
+    if (state.outlineWidth && !state.gl?.hasStencil) message = " WebGL stencil unavailable.";
+    dom.outlineStats.textContent = label + " · " + groups.length + " split normal group" +
+      (groups.length === 1 ? "" : "s") + " · Lowest Z " + floor.toFixed(2) + message;
+  }
+
+  function editNormals(mode) {
+    const model = state.model;
+    if (!model) return;
+    const restore = mode === "restore";
+    if (mode === "flat" && model.poses.some(({ positions }) => {
+      const { min, max } = computeBounds([positions]);
+      return max[1] - min[1] > 0.08 * Math.max(max[0] - min[0], max[2] - min[2]);
+    })) {
+      const message = "Flat optimization requires a thin model facing along Y. Use Repair QSS-M outlines for 3D models.";
+      dom.outlineResult.textContent = message;
+      setSaveStatus(message);
       return;
     }
-
-    state.model.exportLightnormalIndices = false;
+    const repaired = mode === "repair"
+      ? repairOutlineNormals(model, conflictingGroups(model), dom.outlineSharp.checked)
+      : null;
+    let changed = 0;
+    model.poses.forEach((pose, i) => {
+      const current = poseNormals(model, pose);
+      let next;
+      if (restore) next = pose.beforeNormals;
+      else if (mode === "geometry") next = computeAliasLightnormalIndices(pose.positions, model.triangles, model.numVerts);
+      else if (mode === "flat") next = computeFlatPrismMeshLightnormalIndices(pose.positions, model.triangles, model.numVerts);
+      else next = repaired?.[i];
+      if (!next) return;
+      const count = next.reduce((n, v, j) => n + Number(v !== current[j]), 0);
+      if (count || restore) {
+        if (restore) delete pose.beforeNormals;
+        else pose.beforeNormals ??= current;
+        pose.lightnormalIndices = next;
+        model.render.normalsByPose[i] = expandAliasNormals(next, model.render.originalIndices);
+        changed += count;
+      }
+    });
+    if (restore) {
+      model.flatOutlineNormals = model.beforeFlatOutline ?? false;
+      delete model.beforeFlatOutline;
+    } else if (changed) {
+      model.beforeFlatOutline ??= !!model.flatOutlineNormals;
+      model.flatOutlineNormals = mode === "flat";
+    }
+    state.compareNormals = false;
+    state.geometryDirty = true;
     updateValidationPanel();
-    setSaveStatus(`Computed geometry lighting normals for ${updated} pose${updated === 1 ? "" : "s"}. Save .mdl to export changes.`);
+    const status = restore ? "Restored the previous normals." : changed ? "Updated " + changed + " normal indices. Save .mdl to export." :
+      "No normals changed. Check the repair mode and edge protection.";
+    setSaveStatus(status);
+    dom.outlineResult.textContent = status;
   }
 
   function useUniformFrameTiming() {
@@ -4499,6 +4695,8 @@
       return;
     }
 
+    dom.outlineResult.textContent = "";
+    updateOutlineControls();
     const report = buildValidationReport(state.model);
     const { errors, warnings, infos } = report.counts;
 
@@ -4584,6 +4782,7 @@
     validateFrameConsistency(model, findings);
     validateTopologyConsistency(model, findings);
     validateQssmAliasCompatibility(model, findings);
+    validateOutlineAndSurface(model, findings);
     validatePackedGeometry(model, findings);
     validateBoundingRadius(model, findings);
 
@@ -5119,12 +5318,18 @@
     }
 
     const loadedNormalStats = analyzeLoadedLightnormalIndices(model);
+    if (loadedNormalStats.invalid) {
+      pushValidationFinding(findings, "warning", "Invalid alias normal indices",
+        loadedNormalStats.invalid + " values exceed 161. QSS-M and Save .mdl use index 0 for those vertices.",
+        [VALIDATION_FIXES.useGeometryLightingNormals]);
+    }
     if (loadedNormalStats.total && loadedNormalStats.distinct <= 1) {
       pushValidationFinding(
         findings,
         "warning",
         "Loaded vertex normals are uniform",
-        `All ${loadedNormalStats.total} loaded vertex normal byte${loadedNormalStats.total === 1 ? "" : "s"} use index ${loadedNormalStats.onlyIndex}. QSS-M uses these normals for lighting and r_outline shell expansion, so old exports can show little or no outline. Save .mdl to write recomputed geometry normals.`
+        `All ${loadedNormalStats.total} loaded vertex normal byte${loadedNormalStats.total === 1 ? "" : "s"} use index ${loadedNormalStats.onlyIndex}. QSS-M uses these normals for lighting and r_outline shell expansion, so old exports can show little or no outline. Choose Use Geometry Normals to recalculate them.`,
+        [VALIDATION_FIXES.useGeometryLightingNormals]
       );
     }
 
@@ -5203,6 +5408,131 @@
     }
   }
 
+  // Use the separating axes of both projected triangles. An edge or a
+  // single shared point has no area and must not count as an overlap.
+  function facesOverlap(a, b) {
+    for (const face of [a, b]) {
+      for (let j = 0; j < 3; j++) {
+        const p = face[j], q = face[(j + 1) % 3];
+        const nx = p[1] - q[1], ny = q[0] - p[0];
+        const project = (v) => nx * v[0] + ny * v[1];
+        const x = a.map(project), y = b.map(project);
+        if (Math.min(Math.max(...x), Math.max(...y)) <= Math.max(Math.min(...x), Math.min(...y))) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function findPackedOverlaps(model) {
+    const positions = model.poses[0].positions;
+    const packed = new Uint8Array(positions.length);
+    for (let i = 0; i < positions.length; i++) {
+      packed[i] = packAliasCoord(positions[i], model.scale[i % 3], model.scaleOrigin[i % 3]);
+    }
+    // Packed integer planes let us compare exact coplanarity without an
+    // arbitrary world-space epsilon. Normalize the sign for reversed copies.
+    const planes = new Map();
+    const gcd = (a, b) => b ? gcd(b, a % b) : Math.abs(a);
+    for (const [index, { vertIndex: face }] of model.triangles.entries()) {
+      const { x, y, z } = getTriangleNormalComponents(packed, ...face);
+      const divisor = gcd(gcd(x, y), z) * Math.sign(x || y || z);
+      if (!divisor) continue;
+      const i = face[0] * 3;
+      const d = x * packed[i] + y * packed[i + 1] + z * packed[i + 2];
+      const key = [x, y, z, d].map((value) => value / divisor).join(",");
+      if (!planes.has(key)) planes.set(key, []);
+      const axis = x ? 0 : y ? 1 : 2;
+      const points = face.map((v) => [
+        packed[3 * v + (axis + 1) % 3], packed[3 * v + (axis + 2) % 3],
+      ]);
+      const xs = points.map((p) => p[0]);
+      planes.get(key).push({ index, points, lo: Math.min(...xs), hi: Math.max(...xs) });
+    }
+    let budget = 100000;
+    for (const faces of planes.values()) {
+      faces.sort((a, b) => a.lo - b.lo);
+      for (let i = 0; i < faces.length; i++) {
+        for (let j = i + 1; j < faces.length && faces[j].lo < faces[i].hi; j++) {
+          if (--budget < 0) return { limited: true };
+          if (facesOverlap(faces[i].points, faces[j].points)) {
+            return { pair: [faces[i].index, faces[j].index] };
+          }
+        }
+      }
+    }
+    return {};
+  }
+
+  function uvPaddingRisks(model) {
+    // Inspect the effective texels, including Quake's half-width back seam.
+    // Independent islands within a single texel can mix under filtering.
+    const { indices, uvs, originalIndices } = model.render;
+    const parent = Array.from(originalIndices, (_, i) => i);
+    function root(i) {
+      while (parent[i] !== i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+      }
+      return i;
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = root(indices[i]);
+      parent[root(indices[i + 1])] = a;
+      parent[root(indices[i + 2])] = a;
+    }
+    const seen = new Map(), risks = new Set();
+    for (let i = 0; i < originalIndices.length; i++) {
+      const s = Math.round(uvs[i * 2] * model.skinWidth - 0.5);
+      const t = Math.round(uvs[i * 2 + 1] * model.skinHeight - 0.5);
+      if (s === 0 || t === 0 || s === model.skinWidth - 1 || t === model.skinHeight - 1) {
+        risks.add(originalIndices[i]);
+      }
+      for (let x = s - 1; x <= s + 1; x++) {
+        for (let y = t - 1; y <= t + 1; y++) {
+          if (x === s && y === t) continue; // Deliberate reuse of a texel.
+          const neighbor = seen.get(x + "," + y);
+          if (neighbor !== undefined && root(neighbor) !== root(i)) {
+            risks.add(originalIndices[i]);
+            risks.add(originalIndices[neighbor]);
+          }
+        }
+      }
+      seen.set(s + "," + t, i);
+    }
+    return risks;
+  }
+
+  function validateOutlineAndSurface(model, findings) {
+    if (!model.poses?.length || !model.render?.originalIndices) return;
+    const groups = conflictingGroups(model);
+    if (groups.length) {
+      pushValidationFinding(findings, "info", "Split normals can break outlines",
+        groups.length + " groups share positions in every pose but have different normals. Inspect the orange markers in Normals & Outlines before smoothing intentional creases.",
+        [VALIDATION_FIXES.repairOutline]);
+    }
+    const floor = floorClearance(model, 5);
+    if (floor < 0) {
+      pushValidationFinding(findings, "info", "Check floor clearance",
+        "Lowest Z at r_outline 5 is " + floor.toFixed(2) + ". For pickups placed at ground level, allow room below the model for the outline.");
+    }
+    const overlap = findPackedOverlaps(model);
+    if (overlap.pair) {
+      pushValidationFinding(findings, "info", "Overlapping faces in the first packed pose",
+        "Triangles " + overlap.pair.join(" and ") + " share a plane and overlap. Check for flicker before removing any intentional two-sided geometry.");
+    } else if (overlap.limited) {
+      pushValidationFinding(findings, "info", "Partial overlap check",
+        "Stopped after 100,000 coplanar face comparisons in the first packed pose.");
+    }
+    const risks = uvPaddingRisks(model);
+    if (risks.size) {
+      pushValidationFinding(findings, "info", "Check UV padding",
+        risks.size + " texture vertices touch a skin border or sit within one texel of another island. Filtering can mix colors. Examples: " +
+        [...risks].slice(0, 5).join(", ") + ".");
+    }
+  }
+
   function analyzeLoadedLightnormalIndices(model) {
     const counts = new Map();
     let total = 0;
@@ -5218,6 +5548,7 @@
 
     return {
       total,
+      invalid: [...counts].reduce((n, [key, count]) => n + (key >= ALIAS_VERTEX_NORMAL_COUNT ? count : 0), 0),
       distinct: counts.size,
       onlyIndex: counts.size === 1 ? counts.keys().next().value : null,
     };
@@ -5225,7 +5556,7 @@
 
   function analyzeFlatPrismOutlineCompatibility(model) {
     const pose = model.poses?.[0];
-    if (!pose?.positions || !pose.lightnormalIndices?.length || model.exportLightnormalIndices === true) {
+    if (!pose?.positions || !pose.lightnormalIndices?.length || model.flatOutlineNormals === true) {
       return { needsRepair: false };
     }
 
@@ -5273,7 +5604,7 @@
 
   function analyzeFlatPrismCapLighting(model) {
     const pose = model.poses?.[0];
-    if (!pose?.positions || !pose.lightnormalIndices?.length || model.exportLightnormalIndices === true) {
+    if (!pose?.positions || !pose.lightnormalIndices?.length || model.flatOutlineNormals === true) {
       return { needsRepair: false };
     }
 
@@ -9297,7 +9628,7 @@
       syncType: 0,
       flags: generatedSkinUsesTransparency ? MF_HOLEY : 0,
       size: averageTriangleArea,
-      exportLightnormalIndices: !!lightnormalIndices,
+      flatOutlineNormals: !!lightnormalIndices,
       importWarning,
       contourOptimization,
       geometryCleanup,
@@ -9914,6 +10245,7 @@
     refreshModelList();
 
     state.model = model;
+    state.compareNormals = false;
     state.currentModelKey = syntheticKey;
     dom.modelSelect.value = syntheticKey;
     dom.modelStatus.textContent = model.path;
@@ -10366,11 +10698,8 @@
         throw new Error(`Pose ${poseIndex} does not contain ${model.numVerts} complete vertex positions.`);
       }
     });
-    const usePoseLightnormalIndices = model.exportLightnormalIndices === true;
     const packedPoses = model.poses.map((pose) => {
-      const lightnormalIndices = usePoseLightnormalIndices && pose.lightnormalIndices?.length === model.numVerts
-        ? pose.lightnormalIndices
-        : computeAliasLightnormalIndices(pose.positions, model.triangles, model.numVerts);
+      const lightnormalIndices = poseNormals(model, pose);
       return packPoseVertices(pose.positions, model.scale, model.scaleOrigin, lightnormalIndices);
     });
 
@@ -10457,7 +10786,8 @@
       packed[out + 0] = packAliasCoord(positions[i + 0], scale[0], scaleOrigin[0]);
       packed[out + 1] = packAliasCoord(positions[i + 1], scale[1], scaleOrigin[1]);
       packed[out + 2] = packAliasCoord(positions[i + 2], scale[2], scaleOrigin[2]);
-      packed[out + 3] = clamp(lightnormalIndices?.[vertexIndex] ?? 0, 0, ALIAS_VERTEX_NORMAL_COUNT - 1);
+      const normal = lightnormalIndices?.[vertexIndex] ?? 0;
+      packed[out + 3] = normal < ALIAS_VERTEX_NORMAL_COUNT ? normal : 0;
     }
     return packed;
   }
@@ -10671,7 +11001,9 @@
 
     const indices = new Uint16Array(indexList);
     const wireframeIndices = buildWireframeIndices(indices);
-    const normalsByPose = positionsByPose.map((positions) => computeSmoothNormals(positions, indices));
+    const normalsByPose = model.poses.map((pose) =>
+      expandAliasNormals(poseNormals(model, pose), originalIndices)
+    );
     const bounds = computeBounds(positionsByPose);
 
     return {
@@ -10918,9 +11250,11 @@
       const by = positions[i2 + 1] - positions[i0 + 1];
       const bz = positions[i2 + 2] - positions[i0 + 2];
 
-      const nx = ay * bz - az * by;
-      const ny = az * bx - ax * bz;
-      const nz = ax * by - ay * bx;
+      // Quake alias faces are clockwise from outside. The usual AB x AC
+      // points into the model, reversing both lighting and the outline shell.
+      const nx = az * by - ay * bz;
+      const ny = ax * bz - az * bx;
+      const nz = ay * bx - ax * by;
 
       normals[i0 + 0] += nx;
       normals[i0 + 1] += ny;
@@ -11085,13 +11419,11 @@
         pose.positions[offset + 1] = anchor[1];
         pose.positions[offset + 2] = anchor[2];
       });
-      if (model.exportLightnormalIndices === true) {
-        pose.lightnormalIndices = computeAliasLightnormalIndices(
-          pose.positions,
-          model.triangles,
-          model.numVerts
-        );
-      }
+      pose.lightnormalIndices = computeAliasLightnormalIndices(
+        pose.positions, model.triangles, model.numVerts
+      );
+      delete pose.beforeNormals;
+      model.flatOutlineNormals = false;
     });
 
     return {
@@ -11198,6 +11530,7 @@
         side,
         cutoff
       );
+      state.compareNormals = false;
       state.model.render = buildRenderData(state.model);
       populateProperties(state.model);
       updateValidationPanel();
@@ -11277,6 +11610,8 @@
 
   function finalizeGeometryEdit(message) {
     syncRenderGeometryToModel(state.model);
+    state.compareNormals = false;
+    delete state.model.render.sharedPositions;
     rebuildRenderBounds(state.model.render);
     populateProperties(state.model);
     updateValidationPanel();
@@ -11382,10 +11717,11 @@
         positions[i + 1] = py + cy + ty;
         positions[i + 2] = pz + cz + tz;
 
-        // Rotate normals (no translate/scale)
-        let nx = normals[i + 0];
-        let ny = normals[i + 1];
-        let nz = normals[i + 2];
+        // Inverse transpose of the scale, then rotate. A translation alone
+        // should leave the imported indices untouched.
+        let nx = normals[i + 0] / sx;
+        let ny = normals[i + 1] / sy;
+        let nz = normals[i + 2] / sz;
 
         t = ny;
         ny = t * cosX - nz * sinX;
@@ -11401,6 +11737,19 @@
         normals[i + 0] = nx / len;
         normals[i + 1] = ny / len;
         normals[i + 2] = nz / len;
+      }
+      if (rx || ry || rz || sx !== sy || sx !== sz || sx < 0) {
+        const pose = state.model.poses[poseIndex];
+        const indices = poseNormals(state.model, pose).slice();
+        for (let i = 0; i < render.originalIndices.length; i++) {
+          indices[render.originalIndices[i]] = findClosestAliasNormalIndex(
+            normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]
+          );
+        }
+        pose.lightnormalIndices = indices;
+        delete pose.beforeNormals;
+        state.model.flatOutlineNormals = false;
+        render.normalsByPose[poseIndex] = expandAliasNormals(indices, render.originalIndices);
       }
     }
 
@@ -11443,6 +11792,7 @@
 
   function initRenderer() {
     const gl = dom.canvas.getContext("webgl", {
+      stencil: true,
       antialias: true,
       alpha: true,
       premultipliedAlpha: false,
@@ -11461,6 +11811,7 @@
       attribute vec2 a_uv;
 
       uniform mat4 u_mvp;
+      uniform vec3 u_outline_step;
       uniform vec3 u_light_dir;
       uniform float u_ambient;
       uniform float u_direct;
@@ -11470,12 +11821,12 @@
       varying float v_light;
 
       void main(void) {
-        vec3 normal = normalize(a_normal);
+        vec3 normal = a_normal / max(length(a_normal), 0.00001);
         float direct = max(dot(normal, normalize(u_light_dir)), 0.0);
         float hemi = normal.z * 0.5 + 0.5;
         v_light = u_ambient + direct * u_direct + hemi * u_hemi;
         v_uv = a_uv;
-        gl_Position = u_mvp * vec4(a_position, 1.0);
+        gl_Position = u_mvp * vec4(a_position + normal * u_outline_step, 1.0);
       }
     `, `
       precision mediump float;
@@ -11583,6 +11934,7 @@
     const overlayPositionBuffer = gl.createBuffer();
 
     state.gl = {
+      hasStencil: gl.getParameter(gl.STENCIL_BITS) > 0,
       gl,
       program,
       attribs: {
@@ -11596,6 +11948,7 @@
         ambient: gl.getUniformLocation(program, "u_ambient"),
         direct: gl.getUniformLocation(program, "u_direct"),
         hemi: gl.getUniformLocation(program, "u_hemi"),
+        outlineStep: gl.getUniformLocation(program, "u_outline_step"),
         texture: gl.getUniformLocation(program, "u_texture"),
         fullbrightTexture: gl.getUniformLocation(program, "u_fullbright_texture"),
         flatColor: gl.getUniformLocation(program, "u_flat_color"),
@@ -11766,7 +12119,7 @@
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.enable(gl.DEPTH_TEST);
     applyClearColor(gl, state.bgMode);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 
     const hasModel = !!state.model;
     let overlayGeometry = null;
@@ -11817,7 +12170,7 @@
     gl.viewport(0, 0, width, height);
     gl.enable(gl.DEPTH_TEST);
     applyClearColor(gl, background);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 
     const viewport = {
       x: 0,
@@ -12233,6 +12586,17 @@
     if (state.showNormals) {
       geometry.normalLines = buildNormalLinePositions(glState.scratchPositions, glState.scratchNormals, state.model.render.bounds.radius);
     }
+    if (dom.outlineHighlight.checked) {
+      const { conflictVertices, originalIndices } = state.model.render;
+      const points = [];
+      originalIndices.forEach((source, i) => {
+        if (conflictVertices?.has(source)) {
+          const p = glState.scratchPositions;
+          points.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+        }
+      });
+      geometry.conflicts = new Float32Array(points);
+    }
     return geometry;
   }
 
@@ -12275,6 +12639,9 @@
     }
     if (overlayGeometry?.normalLines?.length) {
       drawOverlayLines(glState, mvp, overlayGeometry.normalLines, [0.42, 0.96, 0.86, 0.72], true);
+    if (overlayGeometry?.conflicts?.length) {
+      drawOverlayLines(glState, mvp, overlayGeometry.conflicts, [1.0, 0.25, 0.06, 0.92], false, 6);
+    }
     }
   }
 
@@ -12305,6 +12672,13 @@
     gl.uniform1f(uniforms.useTexture, state.renderMode === "textured" && state.paletteRGBA ? 1 : 0);
     gl.uniform1f(uniforms.useFullbright, state.renderMode === "textured" && state.paletteRGBA && state.previewFullbrights ? 1 : 0);
 
+    const outline = state.outlineWidth > 0 && glState.hasStencil;
+    if (outline) {
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilFunc(gl.ALWAYS, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    }
+    gl.frontFace(gl.CW);
     if (state.backfaceCulling) {
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
@@ -12358,6 +12732,28 @@
     if (offsetMesh) {
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
+    if (outline) {
+      // Mask the actual fill first, then render only the expanded back faces.
+      // Flat shading uses a separate buffer, so always bind the indexed mesh.
+      gl.stencilFunc(gl.NOTEQUAL, 1, 1);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      gl.depthMask(false);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.FRONT);
+      gl.uniform1f(uniforms.useTexture, 0);
+      gl.uniform4f(uniforms.flatColor, 0, 0, 0, 1);
+      gl.uniform3fv(uniforms.outlineStep, outlineStep(state.model, state.outlineWidth));
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position);
+      gl.vertexAttribPointer(attribs.position, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.normal);
+      gl.vertexAttribPointer(attribs.normal, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.index);
+      gl.drawElements(gl.TRIANGLES, state.model.render.indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.uniform3f(uniforms.outlineStep, 0, 0, 0);
+      gl.disable(gl.STENCIL_TEST);
+      gl.cullFace(gl.BACK);
+    }
+    gl.frontFace(gl.CCW);
     gl.disable(gl.CULL_FACE);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -12445,7 +12841,7 @@
     gl.disable(gl.BLEND);
   }
 
-  function drawOverlayLines(glState, mvp, positions, color, depthTest) {
+  function drawOverlayLines(glState, mvp, positions, color, depthTest, pointSize = 0) {
     if (!positions?.length) {
       return;
     }
@@ -12458,14 +12854,14 @@
     gl.vertexAttribPointer(overlay.attribs.position, 3, gl.FLOAT, false, 0, 0);
     gl.uniformMatrix4fv(overlay.uniforms.mvp, false, mvp);
     gl.uniform4f(overlay.uniforms.color, color[0], color[1], color[2], color[3]);
-    gl.uniform1f(overlay.uniforms.pointSize, 1);
+    gl.uniform1f(overlay.uniforms.pointSize, pointSize || 1);
     if (depthTest) {
       gl.enable(gl.DEPTH_TEST);
     } else {
       gl.disable(gl.DEPTH_TEST);
     }
     enableSceneBlend(gl);
-    gl.drawArrays(gl.LINES, 0, positions.length / 3);
+    gl.drawArrays(pointSize ? gl.POINTS : gl.LINES, 0, positions.length / 3);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
   }
@@ -12488,9 +12884,9 @@
       const bx = sourcePositions[i2 + 0] - sourcePositions[i0 + 0];
       const by = sourcePositions[i2 + 1] - sourcePositions[i0 + 1];
       const bz = sourcePositions[i2 + 2] - sourcePositions[i0 + 2];
-      const nxRaw = ay * bz - az * by;
-      const nyRaw = az * bx - ax * bz;
-      const nzRaw = ax * by - ay * bx;
+      const nxRaw = az * by - ay * bz;
+      const nyRaw = ax * bz - az * bx;
+      const nzRaw = ay * bx - ax * by;
       const length = Math.hypot(nxRaw, nyRaw, nzRaw) || 1;
       const nx = nxRaw / length;
       const ny = nyRaw / length;
@@ -12763,8 +13159,14 @@
     const render = state.model.render;
     const positionsA = render.positionsByPose[sample.poseA];
     const positionsB = render.positionsByPose[sample.poseB];
-    const normalsA = render.normalsByPose[sample.poseA];
-    const normalsB = render.normalsByPose[sample.poseB];
+    const preview = (i) => {
+      const before = state.model.poses[i].beforeNormals;
+      return state.compareNormals && before
+        ? expandAliasNormals(before, render.originalIndices)
+        : render.normalsByPose[i];
+    };
+    const normalsA = preview(sample.poseA);
+    const normalsB = sample.poseB === sample.poseA ? normalsA : preview(sample.poseB);
     const outPositions = state.gl.scratchPositions;
     const outNormals = state.gl.scratchNormals;
 
