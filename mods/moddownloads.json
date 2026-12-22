@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-04",
+  "updated": "2026-12-21",
   "mods": [
     {
       "id": "ad",
@@ -538,14 +538,14 @@
     {
       "id": "rrp",
       "title": "Rubicon Rumble Pack",
-      "tag": "rrp-1",
+      "tag": "rrp-1.03",
       "install_dir": "rrp",
-      "size": "81.5 MB",
+      "size": "94.8 MB",
       "asset": {
         "filename": "rrp.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/rrp-1/rrp.zip",
-        "sha256": "72b3c9b987f1a43b52789373cf1511ac06133dbbd014145707fcd57b5ec569a9",
-        "size": "81.5 MB"
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/rrp-1.03/rrp.zip",
+        "sha256": "c74c6da2bafc05ba6636de1846468e6aeb8f2c9d006f260eeb559ff84bd6548c",
+        "size": "94.8 MB"
       }
     },
     {
