@@ -81,6 +81,22 @@
       }
     },
     {
+      "id": "bonkjam2",
+      "title": "Bonk Jam 2",
+      "tag": "bonkjam2-1.0",
+      "install_dir": "bonkjam2",
+      "description": "Christmas sequel to Bonk Jam with a hammer shop, movable blocks and two new enemies.",
+      "size": "480 MB",
+      "asset": {
+        "filename": "bonkjam2v1.zip",
+        "url": "https://www.slipseer.com/index.php?resources/bonk-jam-2.697/download",
+        "sha256": "80be957d0eb897c4987d34d133b22c6642aefb86a81fcd553885689d058502e1",
+        "size": "480 MB",
+        "size_bytes": 503100232
+      },
+      "source_url": "https://www.slipseer.com/index.php?resources/bonk-jam-2.697/"
+    },
+    {
       "id": "contract",
       "title": "Contract Revoked",
       "tag": "contract-1.0",
