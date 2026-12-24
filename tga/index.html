@@ -348,7 +348,10 @@
 
         async function processFile(file, zip, folderName) {
             const relativePath = getRelativePath(file, folderName);
-            const pathWithoutFolder = relativePath.replace(new RegExp(`^${folderName}/`), ''); // Remove folderName from path
+            // Remove folderName from path
+            const pathWithoutFolder = relativePath.startsWith(folderName + '/')
+                ? relativePath.slice(folderName.length + 1)
+                : relativePath;
             console.log('Processing file:', pathWithoutFolder);
             try {
                 if (file.type === 'image/png') {

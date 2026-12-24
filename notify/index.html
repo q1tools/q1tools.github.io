@@ -168,10 +168,10 @@
          </label>
 
         <div class="row" style="margin-top:8px">
-          <button id="save" class="btn ok">Save settings to cookie</button>
-          <button id="clear" class="btn err">Clear saved cookie</button>
+          <button id="save" class="btn ok">Save settings</button>
+          <button id="clear" class="btn err">Clear saved settings</button>
         </div>
-        <div class="hint">Cookie name: <span class="kbd">quakeWebhookSettings</span>. Persists until cleared.</div>
+        <div class="hint">Saved in this browser only, until cleared.</div>
 
         <hr style="border:0;border-top:1px solid #1f2430; margin:16px 0" />
         <div class="row">
@@ -207,19 +207,22 @@
   </div>
 
   <script>
-    // -------------------- Cookie helpers --------------------
-    const COOKIE_NAME = 'quakeWebhookSettings';
-    function setCookie(name, value) {
-      const d = new Date();
-      d.setTime(d.getTime() + (3650*24*60*60*1000)); // 10 years
-      document.cookie = `${name}=${encodeURIComponent(value)}; expires=${d.toUTCString()}; path=/; SameSite=Lax`;
-    }
+    // -------------------- Saved settings --------------------
+    // Kept in localStorage: a cookie would send the webhook URL to the host with every request
+    const SETTINGS_KEY = 'quakeWebhookSettings';
     function getCookie(name) {
       const m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()\[\]\\\/\+^])/g,'\\$1') + '=([^;]*)'));
       return m ? decodeURIComponent(m[1]) : '';
     }
     function eraseCookie(name) {
       document.cookie = `${name}=; Max-Age=0; path=/`;
+    }
+    // Earlier versions saved to a cookie of the same name: move it over, then delete it
+    function migrateCookie() {
+      const old = getCookie(SETTINGS_KEY);
+      if (!old) return;
+      if (localStorage.getItem(SETTINGS_KEY) === null) localStorage.setItem(SETTINGS_KEY, old);
+      eraseCookie(SETTINGS_KEY);
     }
 
     // -------------------- UI refs --------------------
@@ -313,12 +316,13 @@
     function loadSettings() {
       let s = { ...DEFAULTS };
       try {
-        const raw = getCookie(COOKIE_NAME);
+        migrateCookie();
+        const raw = localStorage.getItem(SETTINGS_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           s = { ...s, ...parsed };
         }
-      } catch (e) { log('[warn] failed to parse cookie: ' + e); }
+      } catch (e) { log('[warn] failed to load saved settings: ' + e); }
       webhook.value = s.webhook;
       // Earlier versions shipped (and saved) a misspelled default host
       targets.value = s.targets.replace(/\bohio\.quakone\.com\b/g, 'ohio.quakeone.com');
@@ -339,14 +343,20 @@
         watchNames: watchNames.value.trim(),
         stopAfterAlert: stopAfterAlertExplicit ? stopAfterAlert.checked : null
       });
-      setCookie(COOKIE_NAME, s);
-      log('[ok] Saved settings to cookie.');
+      try {
+        localStorage.setItem(SETTINGS_KEY, s);
+        eraseCookie(SETTINGS_KEY);
+        log('[ok] Saved settings.');
+      } catch (e) { log('[error] could not save settings: ' + e); }
       badgeState();
     }
     function clearSettings() {
-      eraseCookie(COOKIE_NAME);
+      eraseCookie(SETTINGS_KEY);
+      try {
+        localStorage.removeItem(SETTINGS_KEY);
+        log('[ok] Cleared saved settings.');
+      } catch (e) { log('[error] could not clear settings: ' + e); }
       loadSettings();
-      log('[ok] Cleared saved cookie.');
     }
 
     saveBtn.addEventListener('click', () => {
@@ -539,7 +549,8 @@
       return BANNERS.has(n);
     }
     function looksLikeBot(p) {
-      return nameOf(p).toLowerCase().includes('bot');
+      // "bot" as its own word (BOT_Vincent, [bot] Max), not inside a name like Abbott
+      return /(^|[^a-z])bot(?![a-z])/i.test(nameOf(p));
     }
     function parseRealTypes() {
       return '0,2'.split(',').map(x => x.trim()).filter(x => /^-?\d+$/.test(x)).map(x => Number(x));
