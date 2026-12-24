@@ -386,11 +386,23 @@ QuakeWebTools.ImageUtil.generateHTMLPreview = function(images, palette, element_
     var div = document.createElement("div");
     div.className = "item-box";
     div.appendChild(img);
-    div.innerHTML += "<br><span class='item-name'>[" + i + "] " + image_data.name
-                   + "</span><span class='item-info'>" + img_info
-                   + "</span>";
+    div.appendChild(document.createElement("br"));
+
+    // names come from the opened file, so never add them as HTML
+    var name_span = document.createElement("span");
+    name_span.className = "item-name";
+    name_span.textContent = "[" + i + "] " + image_data.name;
+    div.appendChild(name_span);
+
+    var info_span = document.createElement("span");
+    info_span.className = "item-info";
+    info_span.textContent = img_info;
+    div.appendChild(info_span);
+
     if (i < limit - 1) {
-      div.innerHTML += "<hr class='item-divider'>";
+      var divider = document.createElement("hr");
+      divider.className = "item-divider";
+      div.appendChild(divider);
     }
     fragment.appendChild(div);
   }

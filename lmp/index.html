@@ -23,6 +23,7 @@
         // Global variables for color conversion
         let last_px = { r: 0, g: 0, b: 0 };
         let c_last = 0;
+        let last_pal = null;
         let customPalette = null;
 
         const cust_pal = [
@@ -87,14 +88,15 @@
         // Color conversion function
         function pal24to8(r, g, b, cust_pal) {
             // Check if the last processed color is the same as the current one
-            if (last_px.r === r && last_px.g === g && last_px.b === b) {
+            if (last_pal === cust_pal && last_px.r === r && last_px.g === g && last_px.b === b) {
                 return c_last;
             }
 
             last_px = { r, g, b };
+            last_pal = cust_pal;
 
-            let best = 255 * 3;
-            let c_best = 255;
+            let best = Infinity;
+            let c_best = 0;
             let c_red, c_green, c_blue;
             let dist;
 
@@ -110,7 +112,8 @@
                 c_blue = Math.abs(cust_pal[l * 3 + 2] - b);
                 dist = c_red + c_green + c_blue;
 
-                if (dist < best) {
+                // Index 255 is transparent, so only an exact match (above) may use it
+                if (dist < best && l !== 255) {
                     best = dist;
                     c_best = l;
                 }

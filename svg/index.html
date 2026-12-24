@@ -745,6 +745,15 @@
             
             // Parse BSP header
             function parseBspHeader(bspView) {
+                const headerSize = 4 + HEADER_LUMPS * 8;
+                const version = bspView.byteLength >= headerSize ? bspView.getInt32(0, true) : 0;
+                if (version === 0x32505342 || version === 0x42535032) { // "BSP2" / "2PSB"
+                    throw new Error('BSP2 maps are not supported yet. Only standard Quake BSP files can be converted.');
+                }
+                if (version !== 29 && version !== 30) { // Quake / Half-Life
+                    throw new Error('This is not a Quake BSP file.');
+                }
+
                 const header = {
                     version: bspView.getInt32(0, true),
                     lumps: []

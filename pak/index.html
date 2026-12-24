@@ -167,7 +167,9 @@
                 for (let i = 0; i < header.numSurfaces; i++) {
                     const surfaceHeader = this.parseSurfaceHeader(data, offset);
 
-                    this.parseSurfaceTriangles(data, surfaceHeader, indices, offset);
+                    // Triangle indices are per surface; shift them past the vertices already added
+                    const baseVertex = vertices.length / 3;
+                    this.parseSurfaceTriangles(data, surfaceHeader, indices, offset, baseVertex);
                     this.parseSurfaceUVs(data, surfaceHeader, uvs, offset);
                     this.parseSurfaceVertices(data, surfaceHeader, vertices, normals, offset);
                     this.parseSurfaceShaders(data, surfaceHeader, shaderNames, offset);
@@ -193,14 +195,14 @@
                 };
             }
 
-            parseSurfaceTriangles(data, surfaceHeader, indices, offset) {
+            parseSurfaceTriangles(data, surfaceHeader, indices, offset, baseVertex) {
                 let triangleOffset = offset + surfaceHeader.ofsTriangles;
 
                 for (let i = 0; i < surfaceHeader.numTriangles; i++) {
                     indices.push(
-                        data.getInt32(triangleOffset, true),
-                        data.getInt32(triangleOffset + 4, true),
-                        data.getInt32(triangleOffset + 8, true)
+                        baseVertex + data.getInt32(triangleOffset, true),
+                        baseVertex + data.getInt32(triangleOffset + 4, true),
+                        baseVertex + data.getInt32(triangleOffset + 8, true)
                     );
                     triangleOffset += 12;
                 }
@@ -221,7 +223,8 @@
             parseSurfaceVertices(data, surfaceHeader, vertices, normals, offset) {
                 let vertexOffset = offset + surfaceHeader.ofsXyzNormal;
 
-                for (let i = 0; i < surfaceHeader.numVerts * surfaceHeader.numFrames; i++) {
+                // Only the first frame is shown, which also keeps vertices and UVs the same length
+                for (let i = 0; i < surfaceHeader.numVerts; i++) {
                     vertices.push(
                         data.getInt16(vertexOffset, true) * this.scale,
                         data.getInt16(vertexOffset + 2, true) * this.scale,
@@ -2185,7 +2188,12 @@
                     const fileOffset = dataView.getUint32(entryOffset + 56, true);
                     const fileSize = dataView.getUint32(entryOffset + 60, true);
 
-                    const popContent = new Uint16Array(dataView.buffer, fileOffset, fileSize / 2);
+                    // PAK entries can start at odd offsets, which a Uint16Array view can't
+                    if (fileOffset + fileSize > dataView.byteLength) break;
+                    const popContent = [];
+                    for (let p = 0; p + 1 < fileSize; p += 2) {
+                        popContent.push(dataView.getUint16(fileOffset + p, true));
+                    }
                     isPopCorrect = comparePopContent(popContent, expectedPop);
                     break;
                 }
@@ -2388,6 +2396,13 @@
                 const previewCell = row.insertCell();
                 previewCell.classList.add('preview-cell-style'); // Apply the style class
 
+
+                // One unreadable file must not stop the rest of the listing
+                try {
+                if (arrayBuffer.byteLength < fileSize) {
+                    previewCell.textContent = 'File data is incomplete.';
+                    continue;
+                }
 
                 // begin all the cases for diff file types (png, jpg, tga, bsp bmodels, bsp map descriptions, wav, mp3, ogg, spr, lmp, mdl)
 
@@ -2841,7 +2856,7 @@
                     if (fileSize > MAX_MDL_SIZE) {
                         console.error(`File size exceeds the maximum expected size for .mdl file: ${filename}`);
                         previewCell.textContent = 'Error: File size exceeds maximum expected size.';
-                        return; // Stop processing this file
+                        continue; // Skip this preview, keep listing the other files
                     }
 
                     try {
@@ -2889,6 +2904,10 @@
                 else {
                     previewCell.textContent = '';
                 }
+                } catch (previewError) {
+                    console.error(`Unable to preview ${filename}:`, previewError);
+                    previewCell.textContent = 'Unable to preview this file.';
+                }
             }
         }
 
@@ -2908,17 +2927,25 @@
                 const buffer = e.target.result;
                 const view = new DataView(buffer);
 
-                const magic = new TextDecoder('utf-8').decode(new Uint8Array(buffer, 0, 4));
-                if (magic !== 'PACK') {
-                    alert('This is not a valid PAK file.');
+                const rejectPack = (message) => {
+                    alert(message);
                     document.getElementById('packfilecontents').innerHTML = '';
                     document.getElementById('downloadAll').style.display = 'none';
                     document.getElementById('loadingCircle').style.display = 'none';
+                };
+
+                const magic = new TextDecoder('utf-8').decode(new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength)));
+                if (magic !== 'PACK') {
+                    rejectPack('This is not a valid PAK file.');
                     return;
                 }
 
-                const diroffset = view.getUint32(4, true);
-                const dirsize = view.getUint32(8, true);
+                const diroffset = buffer.byteLength >= 12 ? view.getUint32(4, true) : 0;
+                const dirsize = buffer.byteLength >= 12 ? view.getUint32(8, true) : 0;
+                if (buffer.byteLength < 12 || dirsize % 64 !== 0 || diroffset + dirsize > buffer.byteLength) {
+                    rejectPack('This PAK file is damaged or incomplete: its file directory is missing.');
+                    return;
+                }
                 const numEntries = dirsize / 64;
 
                 const contentsDiv = document.getElementById('packfilecontents');

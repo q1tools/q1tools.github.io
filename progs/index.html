@@ -43,6 +43,7 @@
         <tbody id="fileList"></tbody>
     </table>
 
+    <script src="../listing.js"></script>
     <script>
         const user = 'q1tools'; // Your GitHub username
         const repo = 'q1tools.github.io'; // Your repository name
@@ -72,8 +73,7 @@
             else if (size < 1024 * 1024) return (size / 1024).toFixed(2) + ' KB'; // Less than 1 MB
             else return (size / 1024 / 1024).toFixed(2) + ' MB'; // In MB
         }
-        fetch(`https://api.github.com/repos/${user}/${repo}/contents/${path}`)
-    .then(response => response.json())
+        fetchListing(user, repo, path)
     .then(data => {
         const fileList = document.getElementById('fileList');
         data.forEach(file => {
@@ -106,7 +106,7 @@
             fileList.appendChild(row);
         });
     })
-    .catch(error => console.error('Error fetching directory contents:', error));
+    .catch(error => showListingError(error, user, repo, path));
 
 
 

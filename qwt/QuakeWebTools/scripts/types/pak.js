@@ -92,7 +92,7 @@ QuakeWebTools.PAK.prototype.getDownloadLink = function(entry) {
   var that = this;
   var a = document.createElement("a");
   a.href = "#" + entry.path;
-  a.innerHTML = entry.path;// + " (" + entry.size + " bytes)";
+  a.textContent = entry.path;// + " (" + entry.size + " bytes)";
   a.onclick = (function() { that.saveEntryAsFile(entry); });
   return a;
 }

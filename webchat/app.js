@@ -396,7 +396,7 @@
       const url = this.ui.serverUrl.value.trim();
       const name = sanitizePlayerName(this.ui.playerName.value);
       if (!url) {
-        this.logLocal("Server URL is required.");
+        this.appendLog("Server URL is required.");
         return;
       }
 
@@ -414,15 +414,22 @@
         this.ws = new WebSocket(url, ["quake", "fteqw"]);
       } catch (error) {
         this.setStatus("offline", "offline", "Connection failed");
-        this.logLocal(`WebSocket setup failed: ${error.message}`);
+        this.appendLog(`Connection failed: ${error.message}`);
         return;
       }
 
-      this.ws.binaryType = "arraybuffer";
-      this.ws.addEventListener("open", () => this.onSocketOpen());
-      this.ws.addEventListener("message", (event) => this.onSocketMessage(event));
-      this.ws.addEventListener("close", (event) => this.onSocketClose(event));
-      this.ws.addEventListener("error", () => this.onSocketError());
+      // A closed socket can still fire events after a new one has replaced it, so ignore those
+      const ws = this.ws;
+      const ifCurrent = (handler) => (event) => {
+        if (this.ws === ws) {
+          handler(event);
+        }
+      };
+      ws.binaryType = "arraybuffer";
+      ws.addEventListener("open", ifCurrent(() => this.onSocketOpen()));
+      ws.addEventListener("message", ifCurrent((event) => this.onSocketMessage(event)));
+      ws.addEventListener("close", ifCurrent((event) => this.onSocketClose(event)));
+      ws.addEventListener("error", ifCurrent(() => this.onSocketError()));
 
       this.logVerbose(`Opening ${url} as quake/fteqw WebSocket`);
       this.updateInputState();
@@ -446,6 +453,8 @@
       }
 
       this.ws = null;
+      this.accepted = false;
+      this.wireQueue.length = 0;
       this.setStatus("offline", "offline", reason);
       this.updateInputState();
     }
@@ -465,7 +474,7 @@
       }
       const detail = reasonBits.length ? ` (${reasonBits.join(", ")})` : "";
       const status = this.accepted ? `Connection closed${detail}` : `Connection closed before accept${detail}`;
-      this.logLocal(status);
+      this.appendLog(status);
       this.logDebug(this.buildCloseSummary());
       this.setStatus("offline", "offline", status);
       this.updateInputState();
@@ -626,7 +635,7 @@
 
       if (reply === CCREP_REJECT) {
         const reason = reader.readString() || "Connection rejected";
-        this.logLocal(reason);
+        this.appendLog(reason);
         this.setStatus("offline", "offline", reason);
         this.updateInputState();
         if (this.ws) {
@@ -688,7 +697,7 @@
           return true;
 
         case svc_disconnect:
-          this.logLocal("Server disconnected");
+          this.appendLog("Server disconnected");
           if (this.ws) {
             this.ws.close();
           }

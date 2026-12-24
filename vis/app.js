@@ -1477,7 +1477,39 @@ function buildLeafLump(bsp, visOffsets, ambientLevels) {
 // BSP PATCHING (same lump order as vispatch / iD Software)
 // ============================================================
 
-function patchBSP(bsp, visData, leafData) {
+// Reads the BSPX extension lumps (coloured lighting etc.) stored after the standard lumps
+function readBSPX(bsp) {
+    const bytes = new Uint8Array(bsp.buffer);
+    let end = 4 + NUM_LUMPS * 8;
+    for (const lump of bsp.lumps) end = Math.max(end, lump.offset + lump.size);
+    const start = (end + 3) & ~3;
+    if (start + 8 > bytes.length || String.fromCharCode(...bytes.subarray(start, start + 4)) !== 'BSPX') {
+        return [];
+    }
+
+    const view = new DataView(bsp.buffer);
+    const count = view.getUint32(start + 4, true);
+    if (start + 8 + count * 32 > bytes.length) {
+        throw new Error('BSPX directory is truncated');
+    }
+
+    const entries = [];
+    for (let i = 0; i < count; i++) {
+        const entry = start + 8 + i * 32;
+        const offset = view.getUint32(entry + 24, true);
+        const size = view.getUint32(entry + 28, true);
+        if (offset + size > bytes.length) {
+            throw new Error('BSPX lump points outside the file');
+        }
+        entries.push({
+            name: bytes.slice(entry, entry + 24),
+            data: bytes.slice(offset, offset + size)
+        });
+    }
+    return entries;
+}
+
+function patchBSP(bsp, visData, leafData, logFn = () => {}) {
     const original = new Uint8Array(bsp.buffer);
     const lumps = bsp.lumps;
 
@@ -1512,6 +1544,21 @@ function patchBSP(bsp, visData, leafData) {
         totalSize = (totalSize + 3) & ~3; // 4-byte alignment
     }
 
+    // BSPX lumps don't depend on vis data, so carry them over unchanged
+    let bspx = [];
+    try {
+        bspx = readBSPX(bsp);
+    } catch (error) {
+        logFn(`WARNING: extended BSPX data was not kept: ${error.message}`);
+    }
+    const bspxStart = totalSize;
+    if (bspx.length) {
+        totalSize += 8 + bspx.length * 32;
+        for (const entry of bspx) {
+            totalSize = (totalSize + entry.data.length + 3) & ~3;
+        }
+    }
+
     const output = new Uint8Array(totalSize);
     const outView = new DataView(output.buffer);
 
@@ -1539,6 +1586,21 @@ function patchBSP(bsp, visData, leafData) {
     for (let i = 0; i < NUM_LUMPS; i++) {
         outView.setInt32(4 + i * 8, newLumps[i].offset, true);
         outView.setInt32(4 + i * 8 + 4, newLumps[i].size, true);
+    }
+
+    if (bspx.length) {
+        output.set([0x42, 0x53, 0x50, 0x58], bspxStart); // "BSPX"
+        outView.setUint32(bspxStart + 4, bspx.length, true);
+        pos = bspxStart + 8 + bspx.length * 32;
+        bspx.forEach((entry, i) => {
+            const dirEntry = bspxStart + 8 + i * 32;
+            output.set(entry.name, dirEntry);
+            outView.setUint32(dirEntry + 24, pos, true);
+            outView.setUint32(dirEntry + 28, entry.data.length, true);
+            output.set(entry.data, pos);
+            pos = (pos + entry.data.length + 3) & ~3;
+        });
+        logFn(`Kept ${bspx.length} BSPX lump${bspx.length === 1 ? '' : 's'}`);
     }
 
     return output;
@@ -1731,7 +1793,7 @@ function runVisPatchJob(options) {
     progressFn(90, 'Building output...');
     if (outputMode === 'bsp') {
         logFn('Patching BSP...');
-        const patched = patchBSP(bsp, visData, leafData);
+        const patched = patchBSP(bsp, visData, leafData, logFn);
         logFn(`Patched BSP: ${patched.length} bytes`);
         return { filename: bspName, bytes: patched };
     }
