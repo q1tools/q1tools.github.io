@@ -24,6 +24,18 @@ for (const file of tools) {
     });
 }
 
+// When a file picker lists types iPhones know (.png) next to ones they don't (.md3), iOS only
+// lets you pick the known ones. Listing application/octet-stream as well allows any file.
+test('file pickers work on iPhones', () => {
+    const known = /^(image|text)\/|^\.(png|jpe?g|gif|bmp|webp|avif|hdr|svg|tga|txt)$/i;
+    const broken = tools.flatMap(file => [...source(file).matchAll(/accept="([^"]+)"/g)]
+        .map(([, accept]) => accept.split(',').map(type => type.trim()))
+        .filter(types => types.some(type => known.test(type)) && !types.every(type => known.test(type))
+            && !types.includes('application/octet-stream'))
+        .map(types => `${file}: ${types}`));
+    expect(broken).toEqual([]);
+});
+
 for (const file of tools.filter(file => source(file).includes('type="file"'))) {
     test(`${file} survives a file dropped beside the box`, async ({ page }) => {
         await page.goto(`/${file.replace(/index\.html$/, '')}`);

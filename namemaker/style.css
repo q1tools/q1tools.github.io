@@ -1,9 +1,12 @@
 ﻿body {
     display: flex;
     justify-content: center;
-    align-items: center;
+    /* Not centered: Safari pushes the top of a long page off screen, out of reach */
+    align-items: flex-start;
     min-height: 100vh;
     /* This ensures the body takes at least the full viewport height */
+    box-sizing: border-box;
+    padding: 0 16px;
     margin: 0;
     /* This removes the default margin */
     font-family: Arial, Helvetica, sans-serif;

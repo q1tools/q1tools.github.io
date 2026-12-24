@@ -575,6 +575,15 @@ canvas {
 #output > .section:nth-child(6) { animation-delay: 0.20s; }
 #output > .section:nth-child(7) { animation-delay: 0.24s; }
 #output > .section:nth-child(8) { animation-delay: 0.28s; }
+
+/* ── Phones ── */
+#histCanvas, #colorHistCanvas { max-width: 100%; height: auto; }
+@media (max-width: 600px) {
+  .section { overflow-x: auto; }
+  .slider-row { flex-wrap: wrap; }
+  .slider-row label { flex-basis: 100%; min-width: 0; }
+  .slider-row input { flex: 1; min-width: 0; }
+}
 </style>
 <link rel="stylesheet" href="../tool-page.css">
 <script defer src="../tool-page.js"></script>

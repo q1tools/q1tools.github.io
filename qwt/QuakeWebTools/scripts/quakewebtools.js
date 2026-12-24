@@ -329,7 +329,9 @@ function viewBSP(bsp) {
 
     var hint = document.createElement("div");
     hint.className = "viewer-hint";
-    hint.textContent = "W/A/S/D fly around, drag to look, scroll to zoom.";
+    hint.textContent = window.matchMedia("(pointer: coarse)").matches
+      ? "Drag to look, hold two fingers to fly forward."
+      : "W/A/S/D fly around, drag to look, scroll to zoom.";
     toolbar.appendChild(hint);
 
     parent.appendChild(toolbar);

@@ -308,6 +308,8 @@ test('LIT Reverse Engineer, Texture Trimmer and BSP Forge read a map', async ({ 
     await page.click('#analyzeBtn');
     await expect(page.locator('#output .section').nth(2)).toBeVisible();
     await expect(page.locator('#output')).not.toContainText('Error:');
+    await page.setViewportSize({ width: 375, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
     await page.goto('/bsptrim/');
     await choose(page, '#fileInput', ['map.bsp', samples.bsp()]);

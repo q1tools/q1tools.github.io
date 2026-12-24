@@ -73,6 +73,23 @@ THREE.FirstPersonControls = function ( object, domElement ) {
     }
   };
 
+  // Touch: drag to look, hold two fingers to fly forward
+  this.onTouch = function ( event ) {
+    event.preventDefault();
+
+    var touch = event.targetTouches[ 0 ];
+    this.moveForward = event.targetTouches.length > 1;
+    this.mouseDragOn = !! touch;
+    if ( ! touch ) return;
+
+    this.onMouseMove( touch );
+    if ( event.type !== 'touchmove' ) {
+      // A finger was added or lifted: look on from here instead of jumping
+      this.mousePrevX = this.mouseX;
+      this.mousePrevY = this.mouseY;
+    }
+  };
+
   this.onKeyDown = function ( event ) {
     switch( event.keyCode ) {
       case 38: /*up*/
@@ -153,6 +170,9 @@ THREE.FirstPersonControls = function ( object, domElement ) {
   this.domElement.addEventListener( 'mousemove', bind( this, this.onMouseMove ), false );
   this.domElement.addEventListener( 'mousedown', bind( this, this.onMouseDown ), false );
   this.domElement.addEventListener( 'mouseup', bind( this, this.onMouseUp ), false );
+  [ 'touchstart', 'touchmove', 'touchend', 'touchcancel' ].forEach( function ( type ) {
+    this.domElement.addEventListener( type, bind( this, this.onTouch ), { passive: false } );
+  }, this );
   this.domElement.addEventListener( 'keydown', bind( this, this.onKeyDown ), false );
   this.domElement.addEventListener( 'keyup', bind( this, this.onKeyUp ), false );
 
