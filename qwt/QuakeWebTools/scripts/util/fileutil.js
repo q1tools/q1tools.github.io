@@ -23,6 +23,8 @@ QuakeWebTools.FileUtil.getFileObject = function(type, path, arraybuffer) {
     "pal": QuakeWebTools.PAL,
     "mdl": QuakeWebTools.MDL,
     "md3": QuakeWebTools.MD3,
+    "md5mesh": QuakeWebTools.MD5Mesh,
+    "md5anim": QuakeWebTools.MD5Anim,
     //"map": QuakeWebTools.MAP,
   };
 

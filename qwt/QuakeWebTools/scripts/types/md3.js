@@ -236,7 +236,12 @@ QuakeWebTools.MD3.prototype.toThreeGroup = function(texture) {
 
     var indexAttrCtor = (surface.indices.length > 65535) ? THREE.Uint32Attribute : THREE.Uint16Attribute;
     var indexAttr = new indexAttrCtor(surface.indices.length, 1);
-    indexAttr.array.set(surface.indices);
+    // Quake triangles are clockwise, but three.js lights clockwise faces from behind
+    for (var t = 0; t < surface.indices.length; t += 3) {
+      indexAttr.array[t] = surface.indices[t];
+      indexAttr.array[t + 1] = surface.indices[t + 2];
+      indexAttr.array[t + 2] = surface.indices[t + 1];
+    }
     geometry.attributes.index = indexAttr;
     geometry.computeBoundingSphere();
 

@@ -28,6 +28,7 @@
     <script src="QuakeWebTools/scripts/types/bsp.js"></script>
     <script src="QuakeWebTools/scripts/types/mdl.js"></script>
     <script src="QuakeWebTools/scripts/types/md3.js"></script>
+    <script src="QuakeWebTools/scripts/types/md5.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tga-js@1.1.1/dist/umd/tga.js"></script>
     <!--application-->
     <script src="QuakeWebTools/scripts/quakewebtools.js"></script>
@@ -39,10 +40,10 @@
       <div id="holder" class="filedrop" style="min-height: 100px"
            aria-label="Drop files here">
         <h1 style="font-size: 2em">DROP FILES HERE</h1>
-        <p>Drag Quake file format files (pak, pk3, wad, bsp, lmp, pcx, spr, mdl, md3, map,
-        pal) into this area to load their content in your browser. For MD3
-        models you can optionally drop matching PNG/JPG/TGA textures alongside the
-        model. Prefer to pick files manually? Use the select button below.</p>
+        <p>Drag Quake file format files (pak, pk3, wad, bsp, lmp, pcx, spr, mdl, md3,
+        md5mesh, map, pal) into this area to load their content in your browser. For
+        MD3 and MD5 models you can also drop a matching skin (PNG, JPG, TGA or LMP),
+        and md5anim files to animate an MD5 model. Prefer to pick files manually? Use the select button below.</p>
         <div id="file-content" class="" style="border:0">
         </div>
         <div id="loading-indicator" class="loading hidden" aria-live="polite">
@@ -61,7 +62,7 @@
       <!-- Hidden file input to support click-to-select -->
       <input id="file_input" type="file" style="display:none"
              multiple
-             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.map,.pal,.png,.jpg,.jpeg,.tga" />
+             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.md5mesh,.md5anim,.map,.pal,.png,.jpg,.jpeg,.tga" />
     </article>
 
 
@@ -162,11 +163,14 @@ function isTextureExtension(type) {
   return type === 'png' || type === 'jpg' || type === 'jpeg' || type === 'tga';
 }
 
-function processFileList(fileList) {
+async function processFileList(fileList) {
   var files = Array.from(fileList || []);
   if (!files.length) return;
+  var G = QuakeWebTools.GLOBAL;
   var textures = [];
+  var animations = [];
   var others = [];
+  var hasModel = files.some(function (file) { return file && /\.(md3|md5mesh)$/i.test(file.name); });
   files.forEach(function (file) {
     if (!file || !file.name) {
       others.push(file);
@@ -174,13 +178,44 @@ function processFileList(fileList) {
     }
     var dot = file.name.lastIndexOf('.');
     var ext = dot !== -1 ? file.name.substring(dot + 1).toLowerCase() : '';
-    if (isTextureExtension(ext)) {
+    // an LMP is a skin if there is a model for it, otherwise a picture to view
+    if (isTextureExtension(ext) || (ext === 'lmp' && (hasModel || G.ACTIVE_MD3_VIEWER))) {
       textures.push(file);
+    } else if (ext === 'md5anim') {
+      animations.push(file);
     } else {
       others.push(file);
     }
   });
-  others.concat(textures).forEach(handleFile);
+
+  // one at a time, so a model is ready before its animations and skins
+  for (var i = 0; i < others.length; i++) {
+    await handleFile(others[i]);
+  }
+  await loadAnimations(animations);
+  textures.forEach(queueOrApplyMd3Texture);
+}
+
+async function loadAnimations(files) {
+  if (!files.length) return;
+  var viewer = QuakeWebTools.GLOBAL.ACTIVE_MD3_VIEWER;
+  if (!viewer || !viewer.addAnimation) {
+    alert("Open the matching .md5mesh model first, or drop it together with its animations.");
+    return;
+  }
+
+  var problems = [];
+  for (var i = 0; i < files.length; i++) {
+    try {
+      var anim = new QuakeWebTools.MD5Anim(files[i].name, await files[i].arrayBuffer());
+      var mismatch = viewer.addAnimation(anim);
+      if (mismatch) problems.push(files[i].name + " doesn't fit this model: " + mismatch + ".");
+    } catch (err) {
+      console.error("Failed to load animation:", files[i].name, err);
+      problems.push(err.message);
+    }
+  }
+  if (problems.length) alert(problems.join("\n"));
 }
 
 function teardownActiveViewer() {
@@ -193,6 +228,7 @@ function teardownActiveViewer() {
   var G = QWT.GLOBAL;
   if (G && G.ACTIVE_MD3_VIEWER && typeof G.ACTIVE_MD3_VIEWER.dispose === "function") {
     G.ACTIVE_MD3_VIEWER.dispose();
+    G.PENDING_MD3_TEXTURE = null; // the last model's skin doesn't belong to the next one
   }
   if (G) {
     G.ACTIVE_MD3_VIEWER = null;
@@ -207,20 +243,20 @@ function queueOrApplyMd3Texture(file) {
     ext = dotIndex !== -1 ? file.name.substring(dotIndex + 1).toLowerCase() : "";
   }
 
-  if (ext === "tga") {
-    console.log("[QWT][MD3] Converting TGA texture:", file.name);
-    convertTgaFileToDataUrl(file)
+  if (ext === "tga" || ext === "lmp") {
+    console.log("[QWT][MD3] Converting texture:", file.name);
+    (ext === "tga" ? convertTgaFileToDataUrl(file) : convertLmpFileToDataUrl(file))
       .then(function(dataUrl) {
-        console.log("[QWT][MD3] TGA conversion result length:", dataUrl && dataUrl.length);
+        console.log("[QWT][MD3] Conversion result length:", dataUrl && dataUrl.length);
         var convertedFile = createPngFileFromDataUrl(file, dataUrl);
         if (!convertedFile) {
           throw new Error("Unable to create PNG texture from data URL");
         }
-        console.log("[QWT][MD3] TGA converted to PNG blob:", convertedFile.name);
+        console.log("[QWT][MD3] Converted to PNG blob:", convertedFile.name);
         applyOrQueueMd3TextureFile(convertedFile);
       })
       .catch(function(err) {
-        console.error("[QWT][MD3] Failed to convert TGA texture:", err);
+        console.error("[QWT][MD3] Failed to convert texture:", err);
         alert("Unable to convert texture '" + file.name + "'. Check the console for details.");
       });
     return;
@@ -270,6 +306,31 @@ function convertTgaFileToDataUrl(file) {
   });
 }
 
+async function convertLmpFileToDataUrl(file) {
+  var IU = QuakeWebTools.ImageUtil;
+  var image = IU.getImageData(file.name, await file.arrayBuffer());
+  if (!(image.width > 0 && image.height > 0 && image.pixels.length >= image.width * image.height)) {
+    throw new Error("Not an LMP picture");
+  }
+
+  var canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  var ctx = canvas.getContext("2d");
+  var output = ctx.createImageData(image.width, image.height);
+  var isRGB = image.pixel_type === IU.PIXELTYPE_RGB;
+  var colors = isRGB ? image.pixels : QuakeWebTools.DEFAULT_PALETTE.colors;
+  for (var i = 0; i < image.width * image.height; i++) {
+    var c = 3 * (isRGB ? i : image.pixels[i]);
+    output.data[4 * i] = colors[c];
+    output.data[4 * i + 1] = colors[c + 1];
+    output.data[4 * i + 2] = colors[c + 2];
+    output.data[4 * i + 3] = 255; // skins have no transparent color
+  }
+  ctx.putImageData(output, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
 function createPngFileFromDataUrl(originalFile, dataUrl) {
   if (!dataUrl) return null;
   var blob;
@@ -279,7 +340,7 @@ function createPngFileFromDataUrl(originalFile, dataUrl) {
     console.error("[QWT][MD3] Failed to convert data URL to blob:", err);
     return null;
   }
-  var filename = originalFile && originalFile.name ? originalFile.name.replace(/\.tga$/i, ".png") : "texture.png";
+  var filename = originalFile && originalFile.name ? originalFile.name.replace(/\.(tga|lmp)$/i, ".png") : "texture.png";
   var fileLike = null;
   if (typeof File === "function") {
     try {
@@ -318,7 +379,7 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mimeType });
 }
 
-// Shared file handler used by both drag-drop and picker
+// Shared file handler used by both drag-drop and picker. Resolves once the file is shown.
 function handleFile(file) {
   if (!file) return;
   var ext = "";
@@ -331,6 +392,8 @@ function handleFile(file) {
     return;
   }
   var reader = new FileReader();
+  var finish;
+  var finished = new Promise(function (resolve) { finish = resolve; });
 
   reader.onloadstart = function () {
     showLoadingIndicator("Loading " + file.name + "…");
@@ -349,6 +412,7 @@ function handleFile(file) {
     console.error("Error reading file:", file.name, event);
     hideLoadingIndicator();
     alert("Unable to read " + file.name + ". Please try again.");
+    finish();
   };
 
   reader.onload = async function (event) {
@@ -399,8 +463,9 @@ function handleFile(file) {
           QWT.ImageUtil.generateHTMLPreview({image_datas: file_entry.obj.skins}, QWT.DEFAULT_PALETTE, "file-content");
           break;
         case "md3":
+        case "md5mesh":
           console.log("[QWT][MD3] Creating viewer for:", filename, "pending texture:", (G.PENDING_MD3_TEXTURE && G.PENDING_MD3_TEXTURE.name) || "<none>");
-          var viewer = viewMD3(file_entry.obj);
+          var viewer = viewModel(file_entry.obj);
           QWT.ANIMATION_ID = viewer.animationId;
           G.ACTIVE_MD3_VIEWER = viewer;
           try { console.log('[QWT][MD3] viewer.loadTextureFromFile typeof =', typeof viewer.loadTextureFromFile); } catch (e) {}
@@ -419,13 +484,16 @@ function handleFile(file) {
       }
     } catch (err) {
       console.error("Failed to process file:", file.name, err);
-      alert("Failed to process " + file.name + ". Check the developer console for details.");
+      alert(/^Invalid MD/.test(err.message) ? err.message :
+        "Failed to process " + file.name + ". Check the developer console for details.");
     } finally {
       hideLoadingIndicator();
+      finish();
     }
   };
 
   reader.readAsArrayBuffer(file);
+  return finished;
 }
 
 holder.ondragover = function () { this.className = 'filedrop-hover'; return false; };

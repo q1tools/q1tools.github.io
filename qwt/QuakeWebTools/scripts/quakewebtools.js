@@ -489,7 +489,11 @@ function viewMDL(mdl) {
   return animate_id;
 }
 
-function viewMD3(md3) {
+/**
+* View an MD3 or MD5 model.
+* @param {QuakeWebTools.MD3|QuakeWebTools.MD5Mesh} model
+*/
+function viewModel(model) {
   var viewer = {
     animationId: null,
     scene: null,
@@ -503,6 +507,7 @@ function viewMD3(md3) {
     _onWindowResize: null,
     loadTextureFromFile: null,
     setTexture: null,
+    addAnimation: null, // MD5 only
     dispose: null
   };
 
@@ -531,8 +536,9 @@ function viewMD3(md3) {
   directionalLight.position.set(1, 1, 1).normalize();
   viewer.scene.add(directionalLight);
 
-  viewer.modelGroup = md3.toThreeGroup();
-  viewer.modelGroup.scale.set(0.0015, 0.0015, 0.0015);
+  var viewScale = model.viewScale || 0.0015;
+  viewer.modelGroup = model.toThreeGroup();
+  viewer.modelGroup.scale.set(viewScale, viewScale, viewScale);
   viewer.modelGroup.rotation.set(Math.PI / 2, Math.PI, 0);
   viewer.scene.add(viewer.modelGroup);
   try {
@@ -541,17 +547,64 @@ function viewMD3(md3) {
     console.log('[QWT][MD3] viewer modelGroup ready; mesh children =', childTotal);
   } catch (e) {}
 
-  var radius = Math.max(md3.boundingRadius || 500, 1);
-  var scaledRadius = radius * 0.0015;
-  viewer.camera.position.set(0, 0, scaledRadius * 4);
+  var radius = Math.max(model.boundingRadius || 500, 1);
+  var scaledRadius = radius * viewScale;
+  viewer.camera.position.set(0, 0, scaledRadius * (model.viewDistance || 4));
   viewer.controls.update();
+
+  var animation = null;
+  var animationStart = 0;
 
   function animate() {
     viewer.animationId = requestAnimationFrame(animate);
+    if (animation) {
+      model.pose(animation.getJoints((performance.now() - animationStart) / 1000));
+    }
     viewer.controls.update();
     viewer.renderer.render(viewer.scene, viewer.camera);
   }
   animate();
+
+  if (model instanceof QuakeWebTools.MD5Mesh) {
+    var animations = [];
+    var animationPicker = null;
+
+    var playAnimation = function(index) {
+      animation = animations[index] || null;
+      animationStart = performance.now();
+      model.pose(animation && animation.getJoints(0));
+      model.center();
+    };
+
+    /**
+    * Play an MD5 animation, and offer it in a list under the model.
+    * @return {String} Why it doesn't fit this model, or an empty string if it does.
+    */
+    viewer.addAnimation = function(anim) {
+      var mismatch = anim.getMismatch(model);
+      if (mismatch) return mismatch;
+
+      if (!animationPicker) {
+        var label = document.createElement("label");
+        label.style.display = "block";
+        label.textContent = "Animation: ";
+        animationPicker = document.createElement("select");
+        animationPicker.add(new Option("None (default pose)", "-1"));
+        animationPicker.onchange = function() { playAnimation(Number(animationPicker.value)); };
+        label.appendChild(animationPicker);
+        div_content.appendChild(label);
+      }
+
+      var index = animations.indexOf(anim);
+      if (index === -1) {
+        index = animations.push(anim) - 1;
+        animationPicker.add(new Option(anim.filename, String(index)));
+      }
+      animationPicker.value = String(index);
+      playAnimation(index);
+      return "";
+    };
+  }
 
   function onWindowResize() {
     if (!viewer.renderer || !viewer.camera) return;
