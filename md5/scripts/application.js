@@ -1829,7 +1829,7 @@ Application = function () {
         convertedPalette.push(r, g, b);
     });
 
-    function processLmpToPng(lmpArrayBuffer, customPalette) {
+    function processLmpToPng(lmpArrayBuffer) {
                 const lmpDataView = new DataView(lmpArrayBuffer);
                 const width = lmpDataView.getUint32(0, true);
                 const height = lmpDataView.getUint32(4, true);
@@ -1858,108 +1858,85 @@ Application = function () {
                 return canvas.toDataURL('image/png');
             }
 
-    function processLmpFile(file) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const lmpArrayBuffer = e.target.result;
-                const pngDataUrl = processLmpToPng(lmpArrayBuffer, convertedPalette);
-                resolve(pngDataUrl);
-            };
-            reader.onerror = reject;
-            reader.readAsArrayBuffer(file);
-        });
+    async function textureToBlob(file) {
+        if (!/\.lmp$/i.test(file.name)) return file;
+        const pngDataUrl = processLmpToPng(await file.arrayBuffer());
+        return (await fetch(pngDataUrl)).blob();
     }
 
-    function handleFiles(files) {
-        resetScene(); // Reset the scene for new models
-        
-        let lmpFiles = [];
-        let textureFiles = [];
-        let modelFiles = [];
-        let animationFiles = [];
-    
-        // Categorize files
-        for (let i = 0; i < files.length; i++) {
-            let file = files[i];
-            if (file.name.endsWith(".lmp")) {
-                lmpFiles.push(file);
-            } else if (file.name.endsWith(".png") || file.name.endsWith(".jpg")) {
-                textureFiles.push(file);
-            } else if (file.name.endsWith(".md5mesh")) {
-                modelFiles.push(file);
-            } else if (file.name.endsWith(".md5anim")) {
-                animationFiles.push(file);
-            } else {
-                console.warn("Unsupported file type:", file.name);
-                alert(`Unsupported file type: ${file.name}. Only .png, .jpg, .lmp, .md5anim, and .md5mesh files are allowed.`);
+    function showMessage(text) {
+        document.getElementById('message').textContent = text;
+    }
+
+    // The viewer needs a model, an animation and a texture. They can arrive together or one at a time.
+    let chosen = {};
+
+    async function handleFiles(files) {
+        const find = pattern => files.find(file => pattern.test(file.name));
+        const model = find(/\.md5mesh$/i);
+        const animation = find(/\.md5anim$/i);
+        const texture = find(/\.(png|jpe?g|lmp)$/i);
+        if (!model && !animation && !texture) {
+            if (files.length) showMessage('Choose .md5mesh, .md5anim, and .png, .jpg or .lmp files.');
+            return;
+        }
+
+        if (model && chosen.model) chosen = {}; // the old animation and texture belong to the old model
+        if (model) chosen.model = model;
+        if (animation) chosen.animation = animation;
+        if (texture) chosen.texture = texture;
+
+        const missing = [];
+        if (!chosen.model) missing.push('the .md5mesh model');
+        if (!chosen.animation) missing.push('an .md5anim animation');
+        if (!chosen.texture) missing.push('a texture (.png, .jpg or .lmp)');
+        if (missing.length) {
+            resetScene();
+            showMessage(`Now add ${missing.join(' and ')}.`);
+            return;
+        }
+
+        const request = chosen;
+        let current = '';
+        try {
+            current = 'texture';
+            const blob = await textureToBlob(chosen.texture);
+            (await createImageBitmap(blob)).close(); // throws if it isn't a readable picture
+            if (request !== chosen) return; // a newer model was picked meanwhile
+            resetScene();
+            textureSrc = URL.createObjectURL(blob);
+
+            current = 'model';
+            const mesh = loadFromFile(chosen.model, loadModelMD5mesh);
+            if (!mesh.joints.length || !mesh.meshes.length) throw new Error('No joints or meshes found');
+
+            current = 'animation';
+            const anim = loadFromFile(chosen.animation, loadMD5anim);
+            if (!anim.frames.length || !anim.frameRate) throw new Error('No frames found');
+            if (anim.jointInfo.length !== mesh.joints.length || anim.baseFrame.length !== mesh.joints.length) {
+                delete chosen.animation;
+                showMessage('This animation belongs to a different model: its joints do not match.');
                 return;
             }
+
+            impModel = mesh;
+            impAnims.push(anim);
+            initializeScene();
+            showMessage('');
+        } catch (error) {
+            console.error('Error loading ' + current + ':', error);
+            showMessage(`Could not read ${chosen[current].name}.`);
+            delete chosen[current];
         }
-    
-        // Process LMP files first
-        Promise.all(lmpFiles.map(processLmpFile))
-            .then(pngDataUrls => {
-                // Convert LMP files to PNG files
-                const pngFiles = pngDataUrls.map((dataUrl, index) => {
-                    const binary = atob(dataUrl.split(',')[1]);
-                    const array = [];
-                    for (let i = 0; i < binary.length; i++) {
-                        array.push(binary.charCodeAt(i));
-                    }
-                    const blob = new Blob([new Uint8Array(array)], {type: 'image/png'});
-                    return new File([blob], lmpFiles[index].name.replace('.lmp', '.png'), { type: 'image/png' });
-                });
-    
-                // Add converted PNG files to textureFiles
-                textureFiles = textureFiles.concat(pngFiles);
-    
-                // Process texture files
-                for (let file of textureFiles) {
-                    console.log("Texture file selected:", file.name);
-                    textureSrc = URL.createObjectURL(file);
-                }
-    
-                // Process model files
-                for (let file of modelFiles) {
-                    if (textureSrc) {
-                        console.log("Loading MD5 model with texture:", file.name);
-                        let model = loadModelMD5mesh(URL.createObjectURL(file), textureSrc);
-                        if (model) {
-                            impModel = model;
-                            console.log("MD5 model loaded successfully:", file.name);
-                        } else {
-                            console.warn("Failed to load MD5 model:", file.name);
-                        }
-                    } else {
-                        console.error("Texture source is invalid or missing for MD5 model:", file.name);
-                    }
-                }
-    
-                // Process animation files
-                for (let file of animationFiles) {
-                    console.log("Loading MD5 animation:", file.name);
-                    let anim = loadMD5anim(URL.createObjectURL(file));
-                    if (anim) {
-                        impAnims.push(anim);
-                        console.log("MD5 animation loaded successfully:", file.name);
-                    } else {
-                        console.warn("Failed to load MD5 animation:", file.name);
-                    }
-                }
-    
-                // Initialize the scene only if both model and animation are loaded
-                if (impModel && impAnims.length > 0) {
-                    console.log("All assets loaded successfully, initializing scene...");
-                    initializeScene();
-                } else {
-                    console.warn("Model or animation is missing, unable to initialize the scene.");
-                }
-            })
-            .catch(error => {
-                console.error("Error processing files:", error);
-                alert("An error occurred while processing files. Please try again.");
-            });
+    }
+
+    function loadFromFile(file, load) {
+        const url = URL.createObjectURL(file);
+        try {
+            return load(url);
+        } finally {
+            URL.revokeObjectURL(url);
+        }
     }
 
     function initializeScene() {
@@ -2011,7 +1988,7 @@ Application = function () {
             e.preventDefault();
             e.stopPropagation();
             dropZone.style.backgroundColor = "#3e3e3e";
-            handleFiles(e.dataTransfer.files);
+            handleFiles(Array.from(e.dataTransfer.files));
         });
     
         dropZone.addEventListener('click', function () {
@@ -2019,7 +1996,7 @@ Application = function () {
         });
     
         fileInput.addEventListener('change', function (e) {
-            handleFiles(fileInput.files);
+            handleFiles(Array.from(fileInput.files));
         });
     }
     

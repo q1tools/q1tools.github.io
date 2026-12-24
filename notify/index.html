@@ -13,13 +13,13 @@
     .wrap { max-width:1100px; margin:24px auto; padding:0 16px 24px; }
     h1 { font-size:22px; margin:0 0 8px; }
     .sub { color:var(--muted); margin-bottom:18px; }
-    .grid { display:grid; grid-template-columns: 1fr; gap:16px; }
+    .grid { display:grid; grid-template-columns: minmax(0, 1fr); gap:16px; }
     .card { background:var(--card); border:1px solid #1f2430; border-radius:14px; padding:16px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }
     label { display:block; font-weight:600; margin-bottom:6px; }
     input[type="text"], input[type="number"], textarea { width:100%; box-sizing:border-box; background:#0e131b; color:var(--text); border:1px solid #2a3242; border-radius:10px; padding:10px 12px; outline:none; }
     textarea { min-height:120px; resize:vertical; }
     .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .row > * { flex:1; }
+    .row > * { flex:1; min-width:0; }
     .btn { appearance:none; border:1px solid #2a3242; background:#0e131b; color:var(--text); border-radius:10px; padding:10px 14px; cursor:pointer; font-weight:600; }
     .btn:hover { border-color:#3a4358; }
     .btn.ok { background:#0e1a13; border-color:#1a3b26; color:#b9f6ca; }
@@ -56,6 +56,13 @@
     .tooltip-text ol { margin:0; padding-left:18px; font-size:13px; }
     .tooltip-text ol li { margin-bottom:6px; }
     .tooltip-text ol li:last-child { margin-bottom:0; }
+    @media (max-width: 600px) {
+      .row > * { flex:1 1 100% !important; }
+      .scroll table { min-width:520px; }
+      label { position:relative; }
+      .info-icon { position:static; }
+      .info-icon .tooltip-text { max-width:calc(100vw - 90px); }
+    }
   </style>
   <style>
     /* ---------- Inline ghost-autocomplete for #targets ---------- */
@@ -90,10 +97,12 @@
       box-sizing: border-box;
     }
   </style>
+  <link rel="stylesheet" href="../tool-page.css">
+  <script defer src="../tool-page.js"></script>
 </head>
 <body>
   <div class="wrap">
-    <h1>Quake Server Watch → Discord Notification</h1>
+    <h1><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a>Quake Server Watch → Discord Notification</h1>
     <div class="sub">Polls <span class="kbd">servers.quakeone.com</span> and posts alerts to your <i class="fa-brands fa-discord"></i> Discord webhook.</div>
 
     <div class="grid">
@@ -447,6 +456,8 @@
       }, 300);
     });
 
+    webhook.addEventListener('input', () => badgeState());
+
     stopAfterAlert.addEventListener('change', () => {
       stopAfterAlertExplicit = true;
     });
@@ -471,6 +482,7 @@
     let lastCurl = '';
     const wasActive = new Map(); // key -> bool
     const wasAlerted = new Map(); // key -> bool
+    const activeSince = new Map(); // key -> time in ms
 
     function formatElapsedTime(ms) {
       const seconds = Math.floor(ms / 1000);
@@ -497,7 +509,7 @@
     }
 
     function badgeState(text) {
-      const validHook = /^https:\/\/discord\.com\/api\/webhooks\//.test(webhook.value.trim());
+      const validHook = /^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\//.test(webhook.value.trim());
       runState.innerHTML = '';
       const pill = document.createElement('span');
       pill.className = 'pill ' + (timer ? 'ok' : 'warn');
@@ -583,7 +595,7 @@
 
     // -------------------- Fetch + render --------------------
     async function fetchStatusJson(url) {
-      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     }
@@ -630,7 +642,7 @@
     }
 
     function setRow(key, data) {
-      let tr = document.querySelector(`tr[data-key="${key}"]`);
+      let tr = document.querySelector(`tr[data-key="${CSS.escape(key)}"]`);
       if (!tr) {
         tr = document.createElement('tr');
         tr.setAttribute('data-key', key);
@@ -646,12 +658,9 @@
       tds[5].textContent = data.lastChange || '';
     }
 
-    function secondsSince(date) {
-      return Math.floor((Date.now() - date.getTime()) / 1000);
-    }
-
     async function tick() {
       badgeState();
+      const run = startTime;
       let json;
       try {
         json = await fetchStatus();
@@ -659,6 +668,7 @@
         log('[warn] fetch failed: ' + e);
         return;
       }
+      if (startTime !== run) return; // stopped while waiting: don't send an alert
 
       const index = new Map();
       if (Array.isArray(json)) {
@@ -671,7 +681,6 @@
       }
 
       const watchTerms = parseWatchNames();
-      const now = new Date();
       for (const t of parseTargets()) {
         const key = t.host + ':' + t.port;
         const entry = index.get(key);
@@ -686,6 +695,7 @@
         const isActive = count >= (Number(minPlayers.value)||1);
         const matchesFilter = matchesWatchFilter(realPlayers, watchTerms);
         const was = wasActive.get(key) || false;
+        if (isActive && !was) activeSince.set(key, Date.now());
         const wasMatch = wasAlerted.get(key) || false;
         const shouldSend = isActive && matchesFilter && !wasMatch; // spam guard enabled by default
 
@@ -699,7 +709,7 @@
           map: mapname,
           hostname,
           names,
-          lastChange: (was !== isActive) ? 'now' : (was ? 'active ' + secondsSince(now) + 's' : '')
+          lastChange: (was !== isActive) ? 'now' : (was ? 'active ' + formatElapsedTime(Date.now() - activeSince.get(key)) : '')
         });
 
         let sendFailed = false;
@@ -720,6 +730,7 @@
             sendFailed = true;
             log('[error] webhook failed, will retry next poll: ' + e);
           }
+          if (startTime !== run) return;
         }
         wasActive.set(key, isActive);
         wasAlerted.set(key, isActive && matchesFilter && !sendFailed);
@@ -799,7 +810,7 @@
       startBtn.disabled = false;
     });
     stopBtn.addEventListener('click', () => {
-      if (!timer) return;
+      if (!startTime) return; // also works while the first check is still running
       stopBtn.disabled = true;
       const origText = stopLabel ? stopLabel.textContent : 'Stop';
       if (stopLabel) stopLabel.textContent = 'Stopping...';

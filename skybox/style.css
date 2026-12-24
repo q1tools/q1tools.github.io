@@ -23,7 +23,14 @@ code {
 .skybox-page {
     width: min(1440px, calc(100vw - 32px));
     margin: 0 auto;
-    padding: 18px 0 76px;
+    padding: 18px 0 24px;
+}
+
+footer {
+    position: static;
+    margin-top: auto;
+    padding: 0 16px 12px;
+    text-align: right;
 }
 
 .topbar {

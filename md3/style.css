@@ -85,3 +85,9 @@ footer {
     color: inherit; /* White text */
     font-size: 0.6em; /* Smaller font size */
 }
+
+.message {
+    min-height: 1.4em;
+    margin: 0 16px;
+    text-align: center;
+}

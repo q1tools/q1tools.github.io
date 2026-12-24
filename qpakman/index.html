@@ -4,12 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>QPakMan Web</title>
+    <link rel="icon" type="image/png" href="../favicon.png">
     <link rel="stylesheet" href="../style.css">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="palettes.js"></script>
     <script defer src="app.js"></script>
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
 </head>
 <body>
     <main class="qpakman-page">
@@ -53,7 +56,7 @@
                         </label>
                         <label class="field">
                             <span>Palette</span>
-                            <input id="inspectPalette" type="file" accept=".lmp,.pal,.txt,.dat">
+                            <input id="inspectPalette" type="file" data-keep-file accept=".lmp,.pal,.txt,.dat">
                         </label>
                         <label class="check-field">
                             <input id="inspectRaw" type="checkbox">
@@ -113,7 +116,7 @@
                         </label>
                         <label class="field">
                             <span>Palette</span>
-                            <input id="pakPalette" type="file" accept=".lmp,.pal,.txt,.dat">
+                            <input id="pakPalette" type="file" data-keep-file accept=".lmp,.pal,.txt,.dat">
                         </label>
                         <label class="check-field">
                             <input id="pakRaw" type="checkbox">
@@ -156,7 +159,7 @@
                         </label>
                         <label class="field">
                             <span>Palette</span>
-                            <input id="wadPalette" type="file" accept=".lmp,.pal,.txt,.dat">
+                            <input id="wadPalette" type="file" data-keep-file accept=".lmp,.pal,.txt,.dat">
                         </label>
                         <label class="check-field">
                             <input id="wadPic" type="checkbox">
@@ -228,7 +231,7 @@
                         </label>
                         <label class="field">
                             <span>Palette</span>
-                            <input id="generatePalette" type="file" accept=".lmp,.pal,.txt,.dat">
+                            <input id="generatePalette" type="file" data-keep-file accept=".lmp,.pal,.txt,.dat">
                         </label>
                     </div>
                     <div class="action-row">
@@ -254,7 +257,7 @@
     </main>
 
     <div id="footer">
-        Created by woods &nbsp;&nbsp;| &nbsp;&nbsp;<a href="https://github.com/q1tools/q1tools.github.io"><i class="fa-brands fa-github"></i></a>
+        Created by woods &nbsp;&nbsp;| &nbsp;&nbsp;<a href="https://github.com/q1tools/q1tools.github.io" aria-label="Source on GitHub"><i class="fa-brands fa-github"></i></a>
     </div>
 </body>
 </html>

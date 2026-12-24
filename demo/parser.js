@@ -1030,6 +1030,9 @@
     }
 
     function scanDemoFrames(bytes) {
+        if (!bytes.length) {
+            throw new Error('The file is empty.');
+        }
         const reader = new ByteReader(bytes);
         const trackLine = readHeaderLine(reader);
         const headerEnd = reader.offset;

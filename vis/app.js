@@ -474,9 +474,10 @@ function parsePRT(text) {
         .map(line => line.trim())
         .filter(line => line.length > 0);
     let idx = 0;
+    if (!lines.length) throw new Error('The PRT file is empty.');
     const magic = lines[idx++].trim();
     if (magic !== 'PRT1' && magic !== 'PRT1-AM' && magic !== 'PRT2') {
-        throw new Error(`Unsupported PRT format: ${magic}`);
+        throw new Error('This is not a PRT1, PRT1-AM or PRT2 portal file.');
     }
 
     let numClusters;
@@ -1865,6 +1866,7 @@ function setupDropZone(zone, input, handler) {
     zone.addEventListener('drop', e => {
         e.preventDefault();
         zone.classList.remove('drag-over');
+        if (input.disabled) return; // a run is in progress
         if (e.dataTransfer.files.length > 0) handler(e.dataTransfer.files[0]);
     });
     input.addEventListener('change', e => {
@@ -1891,8 +1893,10 @@ function showFileInfo(bsp, name) {
         ? `Yes (${bsp.lumps[LUMP_VISILIST].size} bytes)`
         : 'No (unvised map)';
 
+    const fileNameEl = document.createElement('span');
+    fileNameEl.textContent = name;
     fileInfo.innerHTML = [
-        `<b>File:</b> ${name}`,
+        `<b>File:</b> ${fileNameEl.innerHTML}`,
         `<b>BSP Version:</b> ${bsp.version}`,
         `<b>Nodes:</b> ${bsp.nodes.length} | <b>Leaves:</b> ${bsp.leaves.length} | <b>Vis leaves:</b> ${numVisLeaves}`,
         `<b>Planes:</b> ${bsp.planes.length} | <b>Models:</b> ${bsp.models.length}`,
@@ -1905,8 +1909,9 @@ function handleBSPFile(file) {
     const reader = new FileReader();
     reader.onload = () => {
         try {
+            const bsp = parseBSP(reader.result); // on failure, keep the map already loaded
             loadedBSPBuffer = reader.result;
-            loadedBSP = parseBSP(loadedBSPBuffer);
+            loadedBSP = bsp;
             loadedBSPName = file.name;
             if (loadedPRT && loadedPRT.numLeafsReal !== loadedBSP.models[0].visleafs) {
                 loadedPRT = null;

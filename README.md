@@ -23,6 +23,8 @@ No installs, no build step — everything runs client-side in the browser.
 | **QPakMan** | PAK/WAD archive manager (Quake 1/2, Hexen II) |
 | **Quake Web Tools** | View Quake assets (models, textures, levels) in the browser |
 | **MDL Tool** | View and edit Quake `.mdl` alias models |
+| **BSP Forge** | Recover editable `.map` source from compiled BSP maps |
+| **Skybox Creator** | Turn panoramas into Quake skybox faces |
 | **MD3 Viewer** | View Quake 3 `.md3` models |
 | **MD5 Viewer** | View `.md5mesh` / `.md5anim` skeletal models |
 | **VIS Tool** | Compute PVS visibility data for BSP maps |
@@ -36,6 +38,7 @@ No installs, no build step — everything runs client-side in the browser.
 | **LMP / TGA Converters** | Convert Quake image formats |
 | **WADCleaver** | Work with Quake `.wad` texture archives |
 | **Player Notify** | Server player notifications |
+| **Web Chat** | Chat on Quake servers from the browser |
 | **Quake Tree** | Interactive Quake engine family tree |
 
 ---

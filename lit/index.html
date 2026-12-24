@@ -576,6 +576,8 @@ canvas {
 #output > .section:nth-child(7) { animation-delay: 0.24s; }
 #output > .section:nth-child(8) { animation-delay: 0.28s; }
 </style>
+<link rel="stylesheet" href="../tool-page.css">
+<script defer src="../tool-page.js"></script>
 </head>
 <body>
 <div class="app-wrap">
@@ -588,7 +590,7 @@ canvas {
 </div>
 
 <div class="drop-zone" id="dropZone">
-  <label>
+  <label role="button" tabindex="0">
     <svg class="drop-icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
       <polyline points="17 8 12 3 7 8"/>

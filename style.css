@@ -68,6 +68,7 @@ body a:hover {
     flex-direction: column;
     justify-content: center;
     align-items: center;
+    text-align: center;
     text-decoration: none;
     color: inherit;
     border: 2px solid #4f4f4f;
@@ -360,8 +361,8 @@ body.tool-index footer {
 
     body.tool-index footer {
         font-size: 0.9em;
-        position: fixed;
-        text-align: right;
+        position: static;
+        text-align: center;
         margin-top: 0;
     }
 }

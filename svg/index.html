@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BSP to SVG</title>
+    <link rel="icon" type="image/png" href="svg.png">
     <!-- Add Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -103,6 +104,7 @@
         button:disabled {
             background-color: #555;
             cursor: not-allowed;
+            opacity: 0.6;
         }
         .status {
             margin-top: 20px;
@@ -183,10 +185,12 @@
             display: none;
         }
     </style>
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
 </head>
 <body>
     <div class="container">
-        <h1>BSP to SVG Converter</h1>
+        <h1><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a>BSP to SVG Converter</h1>
         
 
         
@@ -427,6 +431,7 @@
                     
                     generateButton.disabled = false;
                     downloadButton.disabled = true;
+                    svgContent = null;
                     svgContainer.innerHTML = '';
                     statusDiv.style.display = 'none';
                 }
@@ -443,6 +448,7 @@
                     resetEntButton.disabled = false;
                     resetEntButton.style.backgroundColor = '#674331';
                     resetEntButton.style.cursor = 'pointer';
+                    if (svgContent) generateButton.click();
                 }
             }
             
@@ -456,6 +462,7 @@
                 resetEntButton.disabled = true;
                 resetEntButton.style.backgroundColor = '#555';
                 resetEntButton.style.cursor = 'not-allowed';
+                if (svgContent) generateButton.click();
             });
             
             // BSP file constants
@@ -563,6 +570,8 @@
                     console.error('Error:', error);
                     statusDiv.textContent = `Error: ${error.message}`;
                     statusDiv.className = 'status error';
+                    svgContent = null;
+                    downloadButton.disabled = true;
                 }
             });
             
@@ -689,10 +698,16 @@
                 }
             });
             
+            document.getElementById('showTextures').addEventListener('change', function() {
+                if (svgContent) {
+                    generateButton.click();
+                }
+            });
+
             // Download SVG
             downloadButton.addEventListener('click', () => {
                 if (svgContent) {
-                    downloadSvg(svgContent, bspFile.name.replace('.bsp', '.svg'));
+                    downloadSvg(svgContent, bspFile.name.replace(/\.bsp$/i, '') + '.svg');
                 }
             });
             

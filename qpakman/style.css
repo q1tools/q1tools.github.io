@@ -14,7 +14,7 @@ select {
 .qpakman-page {
     width: min(1440px, calc(100vw - 32px));
     margin: 0 auto;
-    padding: 18px 0 72px;
+    padding: 18px 0 24px;
 }
 
 .topbar {
@@ -500,12 +500,11 @@ select {
 }
 
 #footer {
-    position: fixed;
-    right: 10px;
-    bottom: 10px;
+    position: static;
+    margin-top: auto;
     text-align: right;
     background-color: transparent;
-    padding: 0;
+    padding: 0 16px 12px;
     font-size: 10px;
 }
 

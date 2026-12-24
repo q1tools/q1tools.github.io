@@ -1,19 +1,24 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MD5 Viewer</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
 </head>
 
 <body>
     <h1 class="header-container">
-        <img src="md5.png" class="header-image" alt="">MD5 Viewer
+        <a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a><img src="md5.png" class="header-image" alt="">MD5 Viewer
     </h1>
-    <div id="dropZone" class="drop-zone">Drag or click to select MD5 model (.md5mesh) <span style="color:#ffffff;">and</span> (.md5anim) <span style="color:#ffffff;">and</span> a texture (.lmp/.png/.jpg)</div>
-    <input type="file" id="fileInput" accept=".md5anim, .md5mesh, .png, .jpg, .lmp" hidden multiple>
+    <div id="dropZone" role="button" tabindex="0" class="drop-zone">Drag or click to select MD5 model (.md5mesh) <span style="color:#ffffff;">and</span> (.md5anim) <span style="color:#ffffff;">and</span> a texture (.lmp/.png/.jpg)</div>
+    <input type="file" id="fileInput" accept=".md5anim, .md5mesh, .png, .jpg, .jpeg, .lmp" hidden multiple>
+    <div id="message" class="message" role="status"></div>
     <center>
 
     <canvas id="canvas" width="600" height="600"></canvas>
@@ -28,7 +33,7 @@
     </script>
 
     <footer>
-        Created by <a href="https://github.com/juhl/webgl-md5renderer">Ju-Hyung Lee</a>, modiefied by woods &nbsp;&nbsp;|&nbsp;&nbsp; <a href="https://github.com/q1tools/q1tools.github.io"><i class="fa-brands fa-github"></i></a>
+        Created by <a href="https://github.com/juhl/webgl-md5renderer">Ju-Hyung Lee</a>, modified by woods &nbsp;&nbsp;|&nbsp;&nbsp; <a href="https://github.com/q1tools/q1tools.github.io" aria-label="Source on GitHub"><i class="fa-brands fa-github"></i></a>
     </footer>
 </body>
 

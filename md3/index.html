@@ -1,18 +1,23 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MD3 Viewer</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
 </head>
 
 <body>
-    <h1 class="header-container"><img src="md3.png" class="header-image" alt="">MD3 Viewer</h1>
-    <div id="md3DropZone" class="drop-zone">Drag or click to select md3 model (.md3) <span style="color:#e85860;">and</span> a texture (.png or .jpg). Textures are not embedded in md3 models.</div>
-    <input type="file" id="md3Input" accept=".md3, .jpg, .png" hidden multiple>
+    <h1 class="header-container"><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a><img src="md3.png" class="header-image" alt="">MD3 Viewer</h1>
+    <div id="md3DropZone" role="button" tabindex="0" class="drop-zone">Drag or click to select md3 model (.md3) <span style="color:#e85860;">and</span> a texture (.png or .jpg). Textures are not embedded in md3 models.</div>
+    <input type="file" id="md3Input" accept=".md3, .jpg, .jpeg, .png" hidden multiple>
     <!-- Add this viewer div -->
+    <div id="message" class="message" role="status"></div>
     <div id="viewer"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.129.0/build/three.min.js"></script>
@@ -252,7 +257,6 @@
         controls.enableDamping = true;
         controls.dampingFactor = 0.25;
         controls.screenSpacePanning = false;
-        controls.maxPolarAngle = Math.PI / 2;
         
         // Add lighting
         const ambientLight = new THREE.AmbientLight(0x404040, 2); // Increased intensity for better visibility
@@ -282,73 +286,7 @@
         dropArea.addEventListener('drop', (event) => {
             event.preventDefault();
             dropArea.classList.remove('highlight');
-
-            const files = event.dataTransfer.files;
-            let md3File = null;
-            let textureFile = null;
-
-            for (let i = 0; i < files.length; i++) {
-                if (files[i].name.endsWith('.md3')) {
-                    md3File = files[i];
-                } else if (files[i].name.endsWith('.jpg') || files[i].name.endsWith('.png')) {
-                    textureFile = files[i];
-                }
-            }
-
-            if (md3File) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const arrayBuffer = e.target.result;
-                    const loader = new MD3Loader(); // Use the MD3Loader defined above
-                    try {
-                        const object = loader.parse(arrayBuffer);
-
-                        if (model) {
-                            scene.remove(model);
-                        }
-
-                        model = object;
-                        model.scale.set(0.0015, 0.0015, 0.0015); // Scale down the model
-                        model.rotation.set(Math.PI / 2, Math.PI, 0); // Rotate 90 degrees around X-axis and 180 degrees around Y-axis
-
-                        if (texture) {
-                            model.traverse(function(child) {
-                                if (child.isMesh) {
-                                    child.material.map = texture; // Apply texture to all meshes
-                                    child.material.transparent = false; // Ensure no transparency
-                                    child.material.opacity = 1; // Set full opacity
-                                    child.material.needsUpdate = true;
-                                }
-                            });
-                        }
-
-                        scene.add(model);
-
-                    } catch (err) {
-                        console.error('Error parsing MD3 file:', err);
-                    }
-                };
-                reader.readAsArrayBuffer(md3File);
-            }
-
-            if (textureFile) {
-                const textureLoader = new THREE.TextureLoader();
-                textureLoader.load(URL.createObjectURL(textureFile), function(loadedTexture) {
-                    loadedTexture.flipY = false; // Prevent flipping the texture
-                    texture = loadedTexture;
-
-                    if (model) {
-                        model.traverse(function(child) {
-                            if (child.isMesh) {
-                                child.material.map = texture; // Apply texture to all meshes
-                                child.material.transparent = false; // Ensure no transparency
-                                child.material.opacity = 1; // Set full opacity
-                                child.material.needsUpdate = true;
-                            }
-                        });
-                    }
-                });
-            }
+            loadFiles(Array.from(event.dataTransfer.files));
         });
 
         dropArea.addEventListener('click', () => {
@@ -356,72 +294,81 @@
         });
 
         document.getElementById('md3Input').addEventListener('change', (event) => {
-            const files = event.target.files;
-            let md3File = null;
-            let textureFile = null;
+            loadFiles(Array.from(event.target.files));
+        });
 
-            for (let i = 0; i < files.length; i++) {
-                if (files[i].name.endsWith('.md3')) {
-                    md3File = files[i];
-                } else if (files[i].name.endsWith('.jpg') || files[i].name.endsWith('.png')) {
-                    textureFile = files[i];
+        function showMessage(text) {
+            document.getElementById('message').textContent = text;
+        }
+
+        // Accepts a model, a texture or both; each stays in place until it is replaced
+        async function loadFiles(files) {
+            const md3File = files.find(file => /\.md3$/i.test(file.name));
+            const textureFile = files.find(file => /\.(png|jpe?g)$/i.test(file.name));
+            if (!md3File && !textureFile) {
+                if (files.length) showMessage('Choose a .md3 model, or a .png or .jpg texture.');
+                return;
+            }
+            const problems = [];
+
+            if (textureFile) {
+                try {
+                    texture = await loadTexture(textureFile);
+                } catch (error) {
+                    problems.push(`Could not read ${textureFile.name}.`);
                 }
             }
 
             if (md3File) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const arrayBuffer = e.target.result;
-                    const loader = new MD3Loader();
-                    try {
-                        const object = loader.parse(arrayBuffer);
-
-                        if (model) {
-                            scene.remove(model);
-                        }
-
-                        model = object;
-                        model.scale.set(0.0015, 0.0015, 0.0015);
-
-                        if (texture) {
-                            model.traverse(function(child) {
-                                if (child.isMesh) {
-                                    child.material.map = texture;
-                                    child.material.transparent = false;
-                                    child.material.opacity = 1;
-                                    child.material.needsUpdate = true;
-                                }
-                            });
-                        }
-
-                        scene.add(model);
-
-                    } catch (err) {
-                        console.error('Error parsing MD3 file:', err);
-                    }
-                };
-                reader.readAsArrayBuffer(md3File);
+                try {
+                    const object = new MD3Loader().parse(await md3File.arrayBuffer());
+                    if (!object) throw new Error('Not an MD3 model');
+                    showModel(object);
+                } catch (error) {
+                    console.error('Error parsing MD3 file:', error);
+                    problems.push(`${md3File.name} is not a valid MD3 model.`);
+                }
             }
 
-            if (textureFile) {
-                const textureLoader = new THREE.TextureLoader();
-                textureLoader.load(URL.createObjectURL(textureFile), function(loadedTexture) {
-                    loadedTexture.flipY = false;
-                    texture = loadedTexture;
-
-                    if (model) {
-                        model.traverse(function(child) {
-                            if (child.isMesh) {
-                                child.material.map = texture;
-                                child.material.transparent = false;
-                                child.material.opacity = 1;
-                                child.material.needsUpdate = true;
-                            }
-                        });
-                    }
-                });
+            if (model && texture) {
+                model.material.map = texture;
+                model.material.needsUpdate = true;
             }
-        });
+            if (!problems.length && !model) problems.push('Texture ready. Now add the .md3 model.');
+            else if (!problems.length && !texture) problems.push('Add a .png or .jpg texture to see its skin.');
+            showMessage(problems.join(' '));
+        }
+
+        async function loadTexture(file) {
+            const url = URL.createObjectURL(file);
+            try {
+                const loaded = await new THREE.TextureLoader().loadAsync(url);
+                loaded.flipY = false; // MD3 texture coordinates start at the top
+                return loaded;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        // Stands the model up and moves the camera so models of any size fill the view
+        function showModel(object) {
+            if (model) {
+                scene.remove(model);
+                model.geometry.dispose();
+                model.material.dispose();
+            }
+            model = object;
+            model.rotation.set(-Math.PI / 2, 0, 0); // Quake's up is z, three.js's is y
+
+            const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
+            const scale = sphere.radius > 0 ? 2 / sphere.radius : 1;
+            model.scale.setScalar(scale);
+            model.position.copy(sphere.center).multiplyScalar(-scale);
+            scene.add(model);
+
+            controls.target.set(0, 0, 0);
+            camera.position.set(3, 1.5, 3);
+        }
 
         // Render loop
         function animate() {
@@ -442,7 +389,7 @@ function onWindowResize() {
     </script>
 
     <footer>
-        Created by woods &nbsp;&nbsp;|&nbsp;&nbsp; <a href="https://github.com/q1tools/q1tools.github.io"><i class="fa-brands fa-github"></i></a>
+        Created by woods &nbsp;&nbsp;|&nbsp;&nbsp; <a href="https://github.com/q1tools/q1tools.github.io" aria-label="Source on GitHub"><i class="fa-brands fa-github"></i></a>
     </footer>
 </body>
 

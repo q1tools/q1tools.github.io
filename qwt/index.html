@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Quake Web Tools</title>
     <link rel="icon" type="image/png" sizes="32x32" href="../favicon.png">
@@ -32,16 +33,19 @@
     <script src="https://cdn.jsdelivr.net/npm/tga-js@1.1.1/dist/umd/tga.js"></script>
     <!--application-->
     <script src="QuakeWebTools/scripts/quakewebtools.js"></script>
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
   </head>
 
-  <body onload="app_init()" style="width: 540px">
+  <body onload="app_init()" style="max-width: 540px">
 
+    <a class="home-link" style="margin-bottom:10px" href="../">&#8592; All tools</a>
     <article>
       <div id="holder" class="filedrop" style="min-height: 100px"
            aria-label="Drop files here">
         <h1 style="font-size: 2em">DROP FILES HERE</h1>
         <p>Drag Quake file format files (pak, pk3, wad, bsp, lmp, pcx, spr, mdl, md3,
-        md5mesh, map, pal) into this area to load their content in your browser. For
+        md5mesh, pal) into this area to load their content in your browser. For
         MD3 and MD5 models you can also drop a matching skin (PNG, JPG, TGA or LMP),
         and md5anim files to animate an MD5 model. Prefer to pick files manually? Use the select button below.</p>
         <div id="file-content" class="" style="border:0">
@@ -62,7 +66,7 @@
       <!-- Hidden file input to support click-to-select -->
       <input id="file_input" type="file" style="display:none"
              multiple
-             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.md5mesh,.md5anim,.map,.pal,.png,.jpg,.jpeg,.tga" />
+             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.md5mesh,.md5anim,.pal,.png,.jpg,.jpeg,.tga" />
     </article>
 
 
@@ -439,7 +443,9 @@ function handleFile(file) {
         case "lmp":
         case "pal":
         case "pcx":
-          QWT.ImageUtil.generateHTMLPreview({image_datas: [QWT.ImageUtil.getImageData(filename, arraybuffer)]},
+          var picture = QWT.ImageUtil.getImageData(filename, arraybuffer);
+          if (!picture) throw new Error("No picture in " + filename);
+          QWT.ImageUtil.generateHTMLPreview({image_datas: [picture]},
             QWT.DEFAULT_PALETTE, "file-content");
           break;
         case "mdl":
@@ -464,12 +470,12 @@ function handleFile(file) {
           }
           break;
         default:
-          alert("File type not supported (" + type + ")");
+          alert(file.name + " is not a file type this page can open.");
       }
     } catch (err) {
       console.error("Failed to process file:", file.name, err);
       alert(/^Invalid MD/.test(err.message) ? err.message :
-        "Failed to process " + file.name + ". Check the developer console for details.");
+        "Could not open " + file.name + ". The file may be damaged.");
     } finally {
       hideLoadingIndicator();
       finish();

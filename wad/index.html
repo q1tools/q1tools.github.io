@@ -99,6 +99,8 @@
 
     .btn { appearance: none; border: 1px solid #2a3243; color: var(--text); background: linear-gradient(180deg,#192231,#151b25); padding: 11px 14px; border-radius: 12px; cursor: pointer; font-weight: 600; letter-spacing:.2px; transition: transform .02s ease, box-shadow .2s ease, border .2s ease; }
     .btn:hover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(97,218,251,.08); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn:disabled:hover { border-color: #2a3243; box-shadow: none; }
     .btn:active { transform: translateY(1px); }
     .btn.primary { background: linear-gradient(180deg,#0f5b75,#0c4860); border-color: #1e8fb3; }
     .btn.good { background: linear-gradient(180deg,#166534,#115e2e); border-color:#1a7f3c; }
@@ -118,10 +120,13 @@
 
     .grid { display: grid; gap: 10px; }
   </style>
+  <link rel="stylesheet" href="../tool-page.css">
+  <script defer src="../tool-page.js"></script>
 </head>
 <body>
   <header>
     <div class="nav">
+      <a class="home-link" style="font-size:22px" href="../" aria-label="All tools" title="All tools">&#8592;</a>
       <img src="wad.png" alt="WADCleaver logo" class="logo" />
       <div class="title">WADCleaver</div>
       <div class="muted">Split Quake WAD2 textures into grouped WADs by nickster</div>
@@ -252,11 +257,16 @@
 
     static parse(arrayBuffer) {
       const dv = new DataView(arrayBuffer);
+      if (arrayBuffer.byteLength < WAD_HEADER_LEN) throw new Error('This file is too small to be a WAD.');
       const sig = readAscii(dv, 0, 4);
       const textureCount = dv.getUint32(4, true);
       const dirOffset = dv.getUint32(8, true);
       if (sig !== 'WAD2') {
-        throw new Error(`Unsupported WAD signature: ${sig}. This tool expects WAD2.`);
+        throw new Error(`Unsupported WAD signature: ${JSON.stringify(sig)}. This tool expects WAD2.`);
+      }
+
+      if (dirOffset + textureCount * DIR_ENTRY_LEN > arrayBuffer.byteLength) {
+        throw new Error('This WAD is damaged or incomplete: its texture list is missing.');
       }
 
       const wad = new WadFile();
@@ -271,6 +281,9 @@
         const comp  = dv.getUint8(off + 13);
         // 14-15 padding
         const name  = readAscii(dv, off + 16, TEX_NAME_LEN);
+        if (start + wsize > arrayBuffer.byteLength) {
+          throw new Error(`This WAD is damaged or incomplete: "${name}" runs past the end of the file.`);
+        }
         const data  = new Uint8Array(arrayBuffer.slice(start, start + wsize));
         wad.textures.push(new Texture({start, name, size, wsize, comp, ident, data}));
       }
@@ -370,6 +383,21 @@
   let builtGroups = null; // Map(token -> { textures, blobBytes, filename })
   let wadRootName = 'output';
 
+  // Texture names can hold characters that file names can't, such as * and /
+  function safeFileName(name) {
+    return name.replace(/[\x00-\x1f<>:"/\\|?*]/g, '_');
+  }
+  // Windows and macOS treat Metal.wad and metal.wad as one file, so number any repeats
+  function uniqueFileName(base, used) {
+    let name = `${base}.wad`;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}_${n}.wad`;
+    used.add(name.toLowerCase());
+    return name;
+  }
+  function outputFolderName() {
+    return safeFileName(outFolderEl.value.trim()) || `${wadRootName}_split`;
+  }
+
   function enableRun(enabled) {
     runBtn.disabled = !enabled;
   }
@@ -406,7 +434,7 @@
     log(`Loaded file: ${file.name}`);
     if (!/\.wad$/i.test(file.name)) {
       log('ERROR: Please provide a .WAD file.');
-      updateDropState(null);
+      if (loadedFile) log(`Still using ${loadedFile.name}.`);
       return;
     }
     try {
@@ -424,9 +452,7 @@
     } catch (err) {
       console.error(err);
       log(`ERROR: ${err.message}`);
-      enableRun(false);
-      enableZip(false);
-      updateDropState(null);
+      if (loadedFile) log(`Still using ${loadedFile.name}.`);
     }
   }
 
@@ -446,10 +472,11 @@
     builtGroups = new Map();
     groupsEl.innerHTML = '';
     let totalOut = 0;
+    const usedNames = new Set();
 
     for (const [token, textures] of groups.entries()) {
       const bytes = WadFile.buildFromTextures(textures);
-      const fname = `${wadRootName}_${token}.wad`;
+      const fname = uniqueFileName(safeFileName(`${wadRootName}_${token}`), usedNames);
       builtGroups.set(token, { textures, bytes, filename: fname });
       totalOut += 1;
 
@@ -505,14 +532,14 @@
     summaryPill.textContent = `${groups.size} group(s)`;
     enableZip(true);
     log('Generating new WADs...');
-    for (const [token] of groups.entries()) {
-      log(`  Prepared ${wadRootName}_${token}.wad`);
+    for (const { filename } of builtGroups.values()) {
+      log(`  Prepared ${filename}`);
     }
     log('Done.');
 
     // If a directory was chosen, also write files there
     if (parentDirHandle) {
-      const folderName = (outFolderEl?.value?.trim()) || `${wadRootName}_split`;
+      const folderName = outputFolderName();
       saveGroupsToDirectory(parentDirHandle, folderName).catch(err => log(`ERROR saving to directory: ${err.message}`));
     }
   }
@@ -520,16 +547,18 @@
   async function downloadAllZip() {
     if (!builtGroups || builtGroups.size === 0) return;
     const zip = new JSZip();
+    const folderName = outputFolderName();
     for (const {filename, bytes} of builtGroups.values()) {
-      zip.file(filename, bytes);
+      zip.file(`${folderName}/${filename}`, bytes);
     }
     const blob = await zip.generateAsync({type: 'blob'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${wadRootName}_split.zip`;
+    a.download = `${folderName}.zip`;
     document.body.appendChild(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // Save to Directory via File System Access API

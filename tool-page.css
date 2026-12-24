@@ -1,0 +1,36 @@
+/* Shared by the tool pages: the link back to the tool list, and keyboard focus on drop boxes */
+.home-link {
+    display: inline-block;
+    margin-right: 0.45em;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+    font-family: Arial, sans-serif;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    text-decoration: none;
+    text-shadow: none;
+    opacity: 0.6;
+}
+
+.home-link:hover,
+.home-link:focus-visible {
+    opacity: 1;
+    text-decoration: none;
+}
+
+.home-link-corner {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 5;
+    font-size: 24px;
+}
+
+.home-link:focus-visible,
+[role="button"]:focus-visible,
+.file-drop-area:focus-within,
+.file-drop:focus-within {
+    outline: 2px solid #7fbfff;
+    outline-offset: 2px;
+}

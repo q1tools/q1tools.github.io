@@ -1,22 +1,27 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LMP Converter</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
+    <script src="../tga-decoder.js"></script>
 </head>
 
 <body>
-    <h1 class="header-container"><img src="lmp.png" class="header-image" alt="">LMP Converter</h1>
-    <div id="paletteDropZone" class="drop-zone">Using default Quake Palette: Drag or click to use custom</div>
+    <h1 class="header-container"><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a><img src="lmp.png" class="header-image" alt="">LMP Converter</h1>
+    <div id="paletteDropZone" role="button" tabindex="0" class="drop-zone">Using default Quake Palette: Drag or click to use custom</div>
     <input type="file" id="paletteInput" accept=".lmp, .pal" hidden>
-    <div id="imgDropZone" class="drop-zone">Create LMP: Drag JPG/TGA/PNG file or click to select</div>
-    <input type="file" id="fileInput" accept=".tga, .png, .jpg" hidden>
-    <div id="lmpDropZone" class="drop-zone">Convert LMP to TGA: Drag .lmp file or click to select</div>
+    <div id="imgDropZone" role="button" tabindex="0" class="drop-zone">Create LMP: Drag JPG/TGA/PNG file or click to select</div>
+    <input type="file" id="fileInput" accept=".tga, .png, .jpg, .jpeg" hidden>
+    <div id="lmpDropZone" role="button" tabindex="0" class="drop-zone">Convert LMP to TGA: Drag .lmp file or click to select</div>
     <input type="file" id="lmpInput" accept=".lmp" hidden>
-    <div id="lmpPngDropZone" class="drop-zone">Convert LMP to PNG: Drag .lmp file or click to select</div>
+    <div id="lmpPngDropZone" role="button" tabindex="0" class="drop-zone">Convert LMP to PNG: Drag .lmp file or click to select</div>
     <input type="file" id="lmpPngInput" accept=".lmp" hidden>
     
     <script>
@@ -123,69 +128,23 @@
             return c_best;
         }
 
-          // Function to process TGA to LMP conversion
-          function processTga2Lmp(tgaArrayBuffer) {
-                const TGAHEADER = 18;
-                const imgDataOffset = TGAHEADER;
-
-                const tgaDataView = new DataView(tgaArrayBuffer);
-
-                // Check for uncompressed TGA files
-                if (tgaDataView.getUint8(2) !== 2) {
-                    console.error('Invalid TGA file. Must be an uncompressed image.');
-                    return null;
-                }
-
-                // Check if TGA file is 24-bit or 32-bit
-                const is32Bit = tgaDataView.getUint8(16) === 32;
-                const bytesPerPixel = is32Bit ? 4 : 3;
-
-                if (!is32Bit && tgaDataView.getUint8(16) !== 24) {
-                    console.error('TGA file must be either 24-bit or 32-bit in depth.');
-                    return null;
-                }
-
-                const img_w = tgaDataView.getUint16(12, true);
-                const img_h = tgaDataView.getUint16(14, true);
-
-                const lmpBuffer = new ArrayBuffer(img_w * img_h + 8);
-                const lmpDataView = new DataView(lmpBuffer);
-
-                lmpDataView.setUint32(0, img_w, true);
-                lmpDataView.setUint32(4, img_h, true);
-
-                // Determine which palette to use - custom or fallback
-                const paletteToUse = customPalette || convertedPalette;
-
-                let done = 0;
-                const transparentIndex = 255; // Using color index 255 for transparency
-
-                for (let row = img_h - 1; row >= 0; row--) {
-                    for (let col = 0; col < img_w; col++) {
-                        const tgaPixelIndex = imgDataOffset + ((row * img_w + col) * bytesPerPixel);
-                        const r = tgaDataView.getUint8(tgaPixelIndex + 2);
-                        const g = tgaDataView.getUint8(tgaPixelIndex + 1);
-                        const b = tgaDataView.getUint8(tgaPixelIndex);
-
-                        const lmpPixelIndex = 8 + done;
-
-                        if (is32Bit) {
-                            const a = tgaDataView.getUint8(tgaPixelIndex + 3); // Alpha channel for 32-bit TGA
-                            if (a < 128) { // Threshold for transparency
-                                lmpDataView.setUint8(lmpPixelIndex, transparentIndex);
-                            } else {
-                                lmpDataView.setUint8(lmpPixelIndex, pal24to8(r, g, b, paletteToUse));
-                            }
-                        } else {
-                            // For 24-bit TGA, treat all pixels as opaque
-                            lmpDataView.setUint8(lmpPixelIndex, pal24to8(r, g, b, paletteToUse));
-                        }
-                        done++;
-                    }
-                }
-
-                return lmpBuffer;
+        // Reads any LMP picture: width and height, then one palette index per pixel
+        function readLmp(lmpArrayBuffer) {
+            // conchars.lmp is the one Quake picture with no size header
+            if (lmpArrayBuffer.byteLength === 128 * 128) {
+                return { width: 128, height: 128, pixels: new Uint8Array(lmpArrayBuffer) };
             }
+            const view = new DataView(lmpArrayBuffer);
+            const width = lmpArrayBuffer.byteLength > 8 ? view.getUint32(0, true) : 0;
+            const height = lmpArrayBuffer.byteLength > 8 ? view.getUint32(4, true) : 0;
+            if (!width || !height || width * height > lmpArrayBuffer.byteLength - 8) {
+                throw new Error('This is not an LMP picture, or it is cut short.');
+            }
+            if (width > 65535 || height > 65535) {
+                throw new Error('This picture is too large to convert.');
+            }
+            return { width, height, pixels: new Uint8Array(lmpArrayBuffer, 8, width * height) };
+        }
 
         function convertImageToLmp(imageData) {
             const img_w = imageData.width;
@@ -226,13 +185,10 @@
             return lmpBuffer;
         }
 
-        function processLmpToTga(lmpArrayBuffer, customPalette) {
+        function processLmpToTga(lmpArrayBuffer) {
             const tgaHeaderSize = 18;
-            const lmpDataView = new DataView(lmpArrayBuffer);
-            const width = lmpDataView.getUint32(0, true);
-            const height = lmpDataView.getUint32(4, true);
+            const { width, height, pixels: lmpPixels } = readLmp(lmpArrayBuffer);
             const imageSize = width * height;
-            const lmpPixels = new Uint8Array(lmpArrayBuffer, 8, imageSize);
             const tgaBuffer = new ArrayBuffer(tgaHeaderSize + imageSize * 3);
             const tgaDataView = new DataView(tgaBuffer);
 
@@ -257,12 +213,9 @@
             return tgaBuffer;
         }
 
-        function processLmpToPng(lmpArrayBuffer, customPalette) {
-            const lmpDataView = new DataView(lmpArrayBuffer);
-            const width = lmpDataView.getUint32(0, true);
-            const height = lmpDataView.getUint32(4, true);
+        function processLmpToPng(lmpArrayBuffer) {
+            const { width, height, pixels: lmpPixels } = readLmp(lmpArrayBuffer);
             const imageSize = width * height;
-            const lmpPixels = new Uint8Array(lmpArrayBuffer, 8, imageSize);
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
             canvas.width = width;
@@ -410,13 +363,7 @@
             imgDropZone.addEventListener('drop', e => {
                 preventDefaults(e);
                 let dt = e.dataTransfer;
-                let file = dt.files[0]; // Assuming only one file is dropped.
-
-                if (file) {
-                    handleFileSelected(file, imgDropZone);
-                } else {
-                    alert('Please drop an image file.');
-                }
+                handleFileSelected(dt.files[0], imgDropZone);
             });
 
             paletteDropZone.addEventListener('drop', e => {
@@ -440,165 +387,89 @@
                 handleLmpPngSelected(file, lmpPngDropZone);
             });
 
+            // Shows the last result under a drop box's own text
+            function showResult(dropZone, message) {
+                let line = dropZone.querySelector('.result');
+                if (!line) {
+                    line = document.createElement('div');
+                    line.className = 'result';
+                    line.style.marginTop = '10px';
+                    line.setAttribute('role', 'status');
+                    dropZone.appendChild(line);
+                }
+                line.textContent = message;
+            }
+
+            async function convert(file, dropZone, pattern, wanted, action) {
+                if (!file) return;
+                if (!pattern.test(file.name)) {
+                    showResult(dropZone, `${file.name} can't be used here. Choose ${wanted}.`);
+                    return;
+                }
+                try {
+                    showResult(dropZone, await action(file));
+                } catch (error) {
+                    console.error('Error converting:', file.name, error);
+                    showResult(dropZone, `Could not use ${file.name}: ${error.message}`);
+                }
+            }
+
+            const baseName = file => file.name.replace(/\.[^.]+$/, '');
+
             function handlePalSelected(file, dropZone) {
-                if (!file.name.toLowerCase().endsWith('.lmp') && !file.name.toLowerCase().endsWith('.pal')) {
-                    alert('Invalid file type. Please select a .lmp or .pal file.');
-                    return;
-                }
-
-                if (!file) {
-                    alert('No palette file selected!');
-                    return;
-                }
-
-                dropZone.textContent = `Loading Palette: ${file.name}`;
-
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    const buffer = e.target.result;
+                return convert(file, dropZone, /\.(lmp|pal)$/i, 'a .lmp or .pal palette', async () => {
+                    const buffer = await file.arrayBuffer();
+                    if (buffer.byteLength !== 768) {
+                        throw new Error('a Quake palette is exactly 768 bytes (256 colors).');
+                    }
                     customPalette = parsePalette(buffer);
-                    alert('Custom palette loaded.');
-                    dropZone.textContent = `Palette Loaded: ${file.name}`;
-                };
-                reader.readAsArrayBuffer(file);
+                    dropZone.firstChild.textContent = `Using ${file.name}: Drag or click to use another`;
+                    return '';
+                });
             }
 
             function handleFileSelected(file, dropZone) {
-                if (!file) {
-                    alert('No file selected!');
-                    return;
-                }
-
-                 // Get the file extension
-                const fileExtension = file.name.split('.').pop().toLowerCase();
-
-
-                const existingProcessingMessage = document.getElementById('processingMessage');
-                if (existingProcessingMessage && dropZone.contains(existingProcessingMessage)) {
-        dropZone.removeChild(existingProcessingMessage);
-    }
-
-                const processingMessage = document.createElement('div');
-                processingMessage.id = 'processingMessage';
-                processingMessage.textContent = `Processed: ${file.name}`;
-                processingMessage.style.marginTop = "10px";
-
-                dropZone.appendChild(processingMessage);
-
-                const reader = new FileReader();
-
-                if (file.type === 'image/png' || file.type === 'image/jpeg') {
-                    reader.onload = function (e) {
-                        const img = new Image();
-                        img.onload = function () {
-                            const canvas = document.createElement('canvas');
-                            const ctx = canvas.getContext('2d');
-                            canvas.width = img.width;
-                            canvas.height = img.height;
-                            ctx.drawImage(img, 0, 0);
-
-                            const imageData = ctx.getImageData(0, 0, img.width, img.height);
-                            const lmpBuffer = convertImageToLmp(imageData, customPalette);
-                            handleDownloadLmp(lmpBuffer, file);
-                        };
-                        img.onerror = function () {
-                            alert('Error in loading the image');
-                            dropZone.textContent = 'Drag JPG/TGA/PNG File Here or Click to Select';
-                        };
-                        img.src = e.target.result;
-                    };
-                    reader.readAsDataURL(file);
-                } else if (file.type === 'image/tga' || fileExtension === 'tga') {
-                    reader.onload = function (e) {
-                        const arrayBuffer = e.target.result;
-                        const lmpBuffer = processTga2Lmp(arrayBuffer, customPalette);
-                        handleDownloadLmp(lmpBuffer, file);
-                    };
-                    reader.readAsArrayBuffer(file);
-                } else {
-                    alert('Unsupported file type! Try .jpg, .png, or .tga');
-                    dropZone.textContent = 'Drag JPG/TGA/PNG File Here or Click to Select';
-                }
+                return convert(file, dropZone, /\.(tga|png|jpe?g)$/i, 'a .jpg, .png or .tga image', async () => {
+                    let imageData;
+                    if (/\.tga$/i.test(file.name)) {
+                        const { width, height, rgba } = decodeTga(await file.arrayBuffer());
+                        imageData = new ImageData(rgba, width, height);
+                    } else {
+                        const bitmap = await createImageBitmap(file).catch(() => {
+                            throw new Error('the image could not be read.');
+                        });
+                        const canvas = document.createElement('canvas');
+                        canvas.width = bitmap.width;
+                        canvas.height = bitmap.height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(bitmap, 0, 0);
+                        imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    }
+                    const filename = baseName(file) + '.lmp';
+                    downloadLmpFile(convertImageToLmp(imageData), filename);
+                    return `Saved ${filename}`;
+                });
             }
 
             function handleLmpSelected(file, dropZone) {
-                if (!file.name.toLowerCase().endsWith('.lmp')) {
-                    alert('Invalid file type. Please select a .lmp file.');
-                    return;
-                }
-
-                if (!file) {
-                    alert('No file selected!');
-                    return;
-                }
-
-                const existingProcessingMessage = document.getElementById('processingMessage');
-                if (existingProcessingMessage && dropZone.contains(existingProcessingMessage)) {
-        dropZone.removeChild(existingProcessingMessage);
-    }
-
-                const processingMessage = document.createElement('div');
-                processingMessage.id = 'processingMessage';
-                processingMessage.textContent = `Processed: ${file.name}`;
-                processingMessage.style.marginTop = "10px";
-
-                dropZone.appendChild(processingMessage);
-
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    const lmpBuffer = e.target.result;
-                    const tgaBuffer = processLmpToTga(lmpBuffer, customPalette);
-                    downloadTgaFile(tgaBuffer, file.name);
-                };
-                reader.readAsArrayBuffer(file);
+                return convert(file, dropZone, /\.lmp$/i, 'a .lmp file', async () => {
+                    downloadTgaFile(processLmpToTga(await file.arrayBuffer()), file.name);
+                    return `Saved ${baseName(file)}.tga`;
+                });
             }
 
             function handleLmpPngSelected(file, dropZone) {
-                if (!file.name.toLowerCase().endsWith('.lmp')) {
-                    alert('Invalid file type. Please select a .lmp file.');
-                    return;
-                }
-
-                if (!file) {
-                    alert('No file selected!');
-                    return;
-                }
-
-             const existingProcessingMessage = document.getElementById('processingMessage');
-             if (existingProcessingMessage && dropZone.contains(existingProcessingMessage)) {
-        dropZone.removeChild(existingProcessingMessage);
-    }
-
-                const processingMessage = document.createElement('div');
-                processingMessage.id = 'processingMessage';
-                processingMessage.textContent = `Processed: ${file.name}`;
-                processingMessage.style.marginTop = "10px";
-
-                dropZone.appendChild(processingMessage);
-                
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    const lmpBuffer = e.target.result;
-                    const pngDataUrl = processLmpToPng(lmpBuffer, customPalette);
-                    downloadPngFile(pngDataUrl, file.name);
-                };
-                reader.readAsArrayBuffer(file);
-            }
-
-            function handleDownloadLmp(lmpBuffer, file) {
-                if (lmpBuffer) {
-                    const filename = file.name.replace(/\..+$/, '') + '.lmp';
-                    downloadLmpFile(lmpBuffer, filename);
-                } else {
-                    alert('Failed to convert the file.');
-                }
+                return convert(file, dropZone, /\.lmp$/i, 'a .lmp file', async () => {
+                    downloadPngFile(processLmpToPng(await file.arrayBuffer()), file.name);
+                    return `Saved ${baseName(file)}.png`;
+                });
             }
         });
 
     </script>
     <footer>
         Created by woods &nbsp;&nbsp;|&nbsp;&nbsp; <a
-        href="https://github.com/q1tools/q1tools.github.io"><i class="fa-brands fa-github"></a></i>
+        href="https://github.com/q1tools/q1tools.github.io" aria-label="Source on GitHub"><i class="fa-brands fa-github"></i></a>
     </footer>
 </body>
 

@@ -1486,6 +1486,7 @@
   }
 
   async function loadFiles(files) {
+    let failure = "";
     for (const file of files) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1500,12 +1501,14 @@
           for (const asset of pakAssets) {
             ingestAsset(asset.path, asset.bytes, `pak:${file.name}`);
           }
-        } else {
-          ingestAsset(file.name, bytes, "file");
+        } else if (!ingestAsset(file.name, bytes, "file")) {
+          failure = lowerName.endsWith(".lmp")
+            ? `${file.name} is not a palette (exactly 768 bytes).`
+            : `${file.name} can't be used here. Choose .mdl, .pak, .lmp or .svg files.`;
         }
       } catch (error) {
         console.error(error);
-        updateOverlay(`Failed to load ${file.name}: ${error.message}`);
+        failure = `Failed to load ${file.name}: ${error.message}`;
       }
     }
 
@@ -1518,8 +1521,12 @@
         loadModelByKey(state.currentModelKey, false);
       }
     }
+    if (failure) {
+      updateOverlay(failure);
+    }
   }
 
+  // Returns false for files the tool has no use for
   function ingestAsset(path, bytes, source) {
     const normalizedPath = normalizePath(path);
     const lowerPath = normalizedPath.toLowerCase();
@@ -1532,7 +1539,7 @@
         kind: "mdl",
         bytes,
       });
-      return;
+      return true;
     }
 
     const baseName = lowerPath.split("/").pop();
@@ -1545,7 +1552,9 @@
         bytes,
       });
       setPalette(bytes, normalizedPath);
+      return true;
     }
+    return false;
   }
 
   function refreshModelList() {
@@ -10157,6 +10166,7 @@
   }
 
   async function loadSvgText(text, sourceName, pendingOptions = null) {
+    dom.svgImportPanel.open = true; // its status line is where problems show
     try {
       const doc = new DOMParser().parseFromString(text, "image/svg+xml");
       const svgEl = doc.querySelector("svg");
@@ -10166,7 +10176,6 @@
       state.svgPendingOptions = pendingOptions ? { ...pendingOptions } : null;
       dom.svgImportGenerate.disabled = !isSvgManualGenerateSource(state.svgPendingOptions);
       dom.svgImportStatus.textContent = `Loaded ${sourceName}. Generating...`;
-      dom.svgImportPanel.open = true;
       await generateModelFromPendingSvg();
     } catch (error) {
       state.svgPendingText = null;

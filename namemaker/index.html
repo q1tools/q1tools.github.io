@@ -11,6 +11,8 @@
     <script src="https://cdn.jsdelivr.net/npm/jschardet@2.1.1/dist/jschardet.min.js"></script>
     <script src="quake-name-generator.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=.6">
+    <link rel="stylesheet" href="../tool-page.css">
+    <script defer src="../tool-page.js"></script>
 </head>
 
 <body>
@@ -90,7 +92,7 @@
     </script>
 <div id="container">
 
-<div id="quakefontheader">quake name maker</div>
+<div id="quakefontheader"><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a>quake name maker</div>
 
     <form name="oqnm">
         <input type="hidden" name="code" value="032">
@@ -824,9 +826,8 @@
                         <input type="button" id="saveButton" class="input-button fa" value="&#xf019;" onclick="saveName();">
                     </div>
 
-                    <div id="dropZone">
-                        <input type="file" id="fileInput" accept=".cfg, .scr, text/plain" style="display: none;" />
-                    </div>
+                    <input type="file" id="fileInput" accept=".cfg, .scr, text/plain" style="display: none;" />
+                    <div id="dropZone" role="button" tabindex="0"></div>
 
                     <div id="credits">
                         Based on code by Ryan Lowe 1997-1999, xaGe megatf 2018
@@ -913,7 +914,10 @@
                     method: 'POST',
                     body: formData,
                 })
-                    .then(response => response.blob())
+                    .then(response => {
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        return response.blob();
+                    })
                     .then(blob => {
                         // Create a blob URL for the response
                         var url = window.URL.createObjectURL(blob);
@@ -933,6 +937,7 @@
                     .catch((error) => {
                         // Log any errors to the console
                         console.error('Error:', error);
+                        alert('The name file could not be saved. Please check your connection and try again.');
                     });
             }
 
@@ -1371,7 +1376,7 @@
             function updateDropZoneWithFileName(fileName) {
                 var dropZone = document.getElementById('dropZone');
                 // Update the drop zone content with the file name
-                dropZone.innerHTML = 'Viewing: ' + fileName;
+                dropZone.textContent = 'Viewing: ' + fileName;
             }
 
             function resetDropZone() {
@@ -2126,7 +2131,7 @@
     </script>
 </div>
 <div id="footer">
-    Created by <span class="bronze">w</span>ood<span class="bronze">s</span> &nbsp;&nbsp;| &nbsp;&nbsp;<a href="https://github.com/q1tools/q1tools.github.io"><i class="fa-brands fa-github"></i></a>
+    Created by <span class="bronze">w</span>ood<span class="bronze">s</span> &nbsp;&nbsp;| &nbsp;&nbsp;<a href="https://github.com/q1tools/q1tools.github.io" aria-label="Source on GitHub"><i class="fa-brands fa-github"></i></a>
 </div>
 </body>
 
