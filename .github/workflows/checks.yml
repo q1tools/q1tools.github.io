@@ -1,0 +1,52 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The maps, sounds and textures come to 9 GB, so leave them out. The checks still know
+      # every file name, and use one small map.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/gfx/**
+            !/maps/**
+            !/paks/**
+            !/progs/**
+            !/sound/**
+            index.html
+            /maps/0-9/100m.bsp
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/site/package-lock.json
+
+      - name: Unit tests
+        run: node --test bsptrim/core.test.js mdl/tests/outline.test.js decompile/tests/*.test.mjs
+
+      - name: Install the browser
+        working-directory: tests/site
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium-headless-shell
+
+      - name: Check every page and tool
+        working-directory: tests/site
+        run: npm test

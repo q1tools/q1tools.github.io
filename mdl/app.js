@@ -210,8 +210,8 @@
   // override this with the in-app skin color picker.
   const GENERATED_SOLID_SKIN_PALETTE_INDEX = 250;
   const GOOGLE_FONTS_CSS2_URL = "https://fonts.googleapis.com/css2";
-  const EARCUT_CDN_URL = "https://cdn.jsdelivr.net/npm/earcut/dist/earcut.min.js";
-  const OPENTYPE_CDN_URL = "https://cdn.jsdelivr.net/npm/opentype.js/dist/opentype.min.js";
+  const EARCUT_CDN_URL = "https://cdn.jsdelivr.net/npm/earcut@3.3.0/dist/earcut.min.js";
+  const OPENTYPE_CDN_URL = "https://cdn.jsdelivr.net/npm/opentype.js@2.0.2/dist/opentype.min.js";
   const WAWOFF2_CDN_URL = "https://unpkg.com/wawoff2@2.0.1/build/decompress_binding.js";
   const FONTAWESOME_ICONS_URL = "https://cdn.jsdelivr.net/gh/FortAwesome/Font-Awesome@6.7.2/metadata/icons.json";
   const GOOGLE_FONTS_INDEX_URL = "./gfonts.json";

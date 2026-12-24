@@ -43,6 +43,16 @@ No installs, no build step — everything runs client-side in the browser.
 
 ---
 
+## Checks
+
+Every push runs [these checks](.github/workflows/checks.yml): each page opens without errors and fits a phone, and each file tool handles good, empty and damaged files. To run them yourself (needs Node, Python 3 and Chrome):
+
+```
+cd tests/site
+npm ci
+npm test
+```
+
 ## Credits
 
 These tools build on a lot of prior work from the Quake community. Below is a

@@ -4888,6 +4888,9 @@
     function parseDemoBuffer(input, fileMeta) {
         const bytes = normalizeBuffer(input);
         const demo = scanDemoFrames(bytes);
+        if (!demo.frames.length) {
+            throw new Error('No demo data was found. The file may be damaged, or not a demo.');
+        }
         const trackLine = demo.trackLine.trim();
         const forcetrack = /^-?\d+$/.test(trackLine) ? Number(trackLine) : null;
         const parser = createParserContext(fileMeta, forcetrack);
@@ -4895,10 +4898,6 @@
 
         if (demo.trailingBytes > 0) {
             appendWarning(parser, 'Ignored ' + demo.trailingBytes + ' trailing byte(s) after the last complete frame.');
-        }
-
-        if (bytes.length <= demo.headerBytes.length) {
-            appendWarning(parser, 'The demo only contained a header line.');
         }
 
         runParserFrames(parser, demo.frames, frameTimes);

@@ -35,6 +35,10 @@ QuakeWebTools.PAK.prototype.init = function() {
   var ds = new DataStream(this.ab, 0, DataStream.LITTLE_ENDIAN);
 
   this.header = ds.readStruct(QuakeWebTools.PAK.HEADER_T);
+  if (this.header.pak_id !== "PACK" || this.header.dir_offset < 0 || this.header.dir_size < 0 ||
+      this.header.dir_offset + this.header.dir_size > this.ab.byteLength) {
+    throw new Error("Not a PAK file, or its file list is cut off: " + this.filename);
+  }
   this.header.dir_entries = this.header.dir_size / 64; // size of ENTRY_T is 64 bytes
 
   var trim = QuakeWebTools.FileUtil.trimNullTerminatedString;
