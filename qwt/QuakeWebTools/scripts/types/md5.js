@@ -72,6 +72,31 @@ QuakeWebTools.MD5.Reader.prototype.vector = function(size) {
   return values;
 };
 
+/**
+* Read a Quake LMP picture as a model skin. Unlike other pictures, skins have no
+* transparent color.
+* @return {ImageData}
+*/
+QuakeWebTools.MD5.readLmpSkin = function(name, arraybuffer) {
+  var IU = QuakeWebTools.ImageUtil;
+  var image = IU.getImageData(name, arraybuffer);
+  if (!(image.width > 0 && image.height > 0 && image.pixels.length >= image.width * image.height)) {
+    throw new Error("'" + name + "' is not an LMP picture.");
+  }
+
+  var output = new ImageData(image.width, image.height);
+  var isRGB = image.pixel_type === IU.PIXELTYPE_RGB;
+  var colors = isRGB ? image.pixels : QuakeWebTools.DEFAULT_PALETTE.colors;
+  for (var i = 0; i < image.width * image.height; ++i) {
+    var c = 3 * (isRGB ? i : image.pixels[i]);
+    output.data[4 * i] = colors[c];
+    output.data[4 * i + 1] = colors[c + 1];
+    output.data[4 * i + 2] = colors[c + 2];
+    output.data[4 * i + 3] = 255;
+  }
+  return output;
+};
+
 /** Quaternions are stored as x, y, z only; w is always the negative root. */
 QuakeWebTools.MD5.quaternion = function(x, y, z) {
   return [x, y, z, -Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))];

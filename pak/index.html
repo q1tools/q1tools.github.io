@@ -11,6 +11,7 @@
     <script src="https://cdn.jsdelivr.net/npm/tga-js@1.1.1/dist/umd/tga.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/howler/2.2.4/howler.js"></script>
     <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
+    <script src="../skybox-viewer.js"></script>
     <!-- QuakeWebTools https://github.com/andyp123/quake_web_tools -->
     <!--lib-->
     <script src="QuakeWebTools/scripts/lib/stats.min.js"></script>
@@ -30,6 +31,7 @@
     <script src="QuakeWebTools/scripts/types/spr.js"></script>
     <script src="QuakeWebTools/scripts/types/bsp.js"></script>
     <script src="QuakeWebTools/scripts/types/mdl.js"></script>
+    <script src="../qwt/QuakeWebTools/scripts/types/md5.js"></script>
     <!--application-->
     <script src="QuakeWebTools/scripts/quakewebtools.js"></script>
     <script type="importmap">
@@ -199,10 +201,11 @@
                 let triangleOffset = offset + surfaceHeader.ofsTriangles;
 
                 for (let i = 0; i < surfaceHeader.numTriangles; i++) {
+                    // Quake triangles are clockwise; three.js would show their back faces
                     indices.push(
                         baseVertex + data.getInt32(triangleOffset, true),
-                        baseVertex + data.getInt32(triangleOffset + 4, true),
-                        baseVertex + data.getInt32(triangleOffset + 8, true)
+                        baseVertex + data.getInt32(triangleOffset + 8, true),
+                        baseVertex + data.getInt32(triangleOffset + 4, true)
                     );
                     triangleOffset += 12;
                 }
@@ -1194,14 +1197,16 @@
             renderMD3Preview(metadata.arrayBuffer, previewCell, metadata.filename);
         }
 
-        function registerMd3Preview(previewCell, filename, arrayBuffer) {
+        // entries: every file in the archive, where an MD5 model finds its skins and animation
+        function registerMd3Preview(previewCell, filename, arrayBuffer, entries) {
             if (!(arrayBuffer instanceof ArrayBuffer)) {
-                previewCell.textContent = 'MD3 data unavailable.';
+                previewCell.textContent = 'Model data unavailable.';
                 return;
             }
             const metadata = {
                 filename,
                 arrayBuffer,
+                entries,
                 hasActiveRenderer: false,
                 isRendering: false,
                 isInViewport: false
@@ -1224,7 +1229,7 @@
             if (metadata.isInViewport) {
                 requestMd3RenderIfNeeded(previewCell);
             } else {
-                previewCell.textContent = 'Scroll to load MD3 preview.';
+                previewCell.textContent = 'Scroll to load model preview.';
             }
         }
 
@@ -1599,6 +1604,136 @@
             });
         }
 
+        function findPakEntry(entries, path) {
+            const target = normalizeTexturePath(path);
+            return entries.find((entry) => normalizeTexturePath(entry.filename) === target) || null;
+        }
+
+        /**
+         * Build an MD5 model, playing the animation with the same name if the archive has one.
+         * Call mesh.userData.animate(seconds) to move it.
+         */
+        function createMd5Mesh(THREE, arrayBuffer, filename, entries) {
+            const model = new QuakeWebTools.MD5Mesh(filename, arrayBuffer);
+            let animation = null;
+            const animationEntry = findPakEntry(entries, filename.replace(/\.md5mesh$/i, '.md5anim'));
+            if (animationEntry) {
+                try {
+                    const candidate = new QuakeWebTools.MD5Anim(animationEntry.filename, animationEntry.arrayBuffer);
+                    const mismatch = candidate.getMismatch(model);
+                    if (mismatch) {
+                        throw new Error(`${animationEntry.filename} doesn't fit ${filename}: ${mismatch}.`);
+                    }
+                    animation = candidate;
+                } catch (error) {
+                    console.warn('Showing the MD5 model without its animation:', error);
+                }
+            }
+
+            const vertexCount = model.surfaces.reduce((total, surface) => total + surface.verts.length, 0);
+            const positions = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
+            const normals = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
+            const uvs = new Float32Array(vertexCount * 2);
+            const indices = [];
+            const materials = [];
+            const geometry = new THREE.BufferGeometry();
+            let firstVertex = 0;
+
+            model.surfaces.forEach((surface, index) => {
+                uvs.set(surface.uvs, firstVertex * 2);
+                geometry.addGroup(indices.length, surface.indices.length, index);
+                for (let i = 0; i < surface.indices.length; i += 3) {
+                    // Quake triangles are clockwise; three.js would show their back faces
+                    indices.push(
+                        firstVertex + surface.indices[i],
+                        firstVertex + surface.indices[i + 2],
+                        firstVertex + surface.indices[i + 1]
+                    );
+                }
+                materials.push(new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.1, roughness: 0.75 }));
+                firstVertex += surface.verts.length;
+            });
+            geometry.setAttribute('position', positions);
+            geometry.setAttribute('normal', normals);
+            geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+            geometry.setIndex(indices);
+
+            const animate = (seconds) => {
+                model.pose(animation && animation.getJoints(seconds));
+                let offset = 0;
+                model.surfaces.forEach((surface) => {
+                    positions.array.set(surface.vertices, offset);
+                    normals.array.set(surface.normals, offset);
+                    offset += surface.vertices.length;
+                });
+                positions.needsUpdate = true;
+                normals.needsUpdate = true;
+            };
+            animate(0);
+
+            const mesh = new THREE.Mesh(geometry, materials);
+            mesh.frustumCulled = false; // animations can move it outside its original bounds
+            mesh.userData.shaderNames = model.surfaces.map((surface) => surface.shader);
+            mesh.userData.animate = animation ? animate : null;
+            return mesh;
+        }
+
+        // Quake engines look for "<shader>_00_00" beside the model, so try that name first
+        function findMd5Skin(entries, filename, shader) {
+            const directory = filename.slice(0, filename.lastIndexOf('/') + 1);
+            const shaderPath = shader.replace(/\.[a-z0-9]+$/i, '');
+            const names = [
+                directory + shaderPath.split(/[\\/]/).pop(),
+                shaderPath,
+                filename.replace(/\.md5mesh$/i, '')
+            ];
+            for (const name of names) {
+                for (const suffix of ['_00_00', '']) {
+                    for (const extension of ['.tga', '.png', '.jpg', '.jpeg', '.lmp']) {
+                        const entry = findPakEntry(entries, name + suffix + extension);
+                        if (entry) return entry;
+                    }
+                }
+            }
+            return null;
+        }
+
+        async function loadMd5Skin(THREE, entry) {
+            const extension = entry.filename.split('.').pop().toLowerCase();
+            let texture;
+            if (extension === 'lmp') {
+                const skin = QuakeWebTools.MD5.readLmpSkin(entry.filename.split('/').pop(), entry.arrayBuffer);
+                texture = new THREE.DataTexture(skin.data, skin.width, skin.height, THREE.RGBAFormat);
+                texture.magFilter = THREE.LinearFilter;
+                texture.minFilter = THREE.LinearMipmapLinearFilter;
+                texture.generateMipmaps = true;
+                texture.needsUpdate = true;
+            } else {
+                const blob = new Blob([entry.arrayBuffer], { type: TEXTURE_MIME_TYPES[extension] });
+                const url = extension === 'tga' ? await convertTgaBlobToDataUrl(blob) : URL.createObjectURL(blob);
+                try {
+                    texture = await new THREE.TextureLoader().loadAsync(url);
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            }
+            texture.flipY = false;
+            return texture;
+        }
+
+        function applyMd5Skins(THREE, mesh, filename, entries) {
+            mesh.userData.shaderNames.forEach((shader, index) => {
+                const entry = findMd5Skin(entries, filename, shader);
+                if (!entry) return;
+                loadMd5Skin(THREE, entry).then((texture) => {
+                    mesh.material[index].map = texture;
+                    mesh.material[index].needsUpdate = true;
+                }).catch((error) => {
+                    console.warn(`Unable to load skin ${entry.filename}:`, error);
+                });
+            });
+        }
+
         function renderMD3Preview(arrayBuffer, previewCell, filename) {
             console.log('[MD3] Render preview requested for', filename);
             const metadata = MD3_PREVIEW_REGISTRY.get(previewCell);
@@ -1607,7 +1742,7 @@
                 metadata.lastRenderError = null;
             }
             if (!(arrayBuffer instanceof ArrayBuffer)) {
-                previewCell.textContent = 'MD3 data unavailable.';
+                previewCell.textContent = 'Model data unavailable.';
                 if (metadata) {
                     metadata.isRendering = false;
                     metadata.hasActiveRenderer = false;
@@ -1618,11 +1753,11 @@
                 metadata.isRendering = true;
             }
 
-            previewCell.textContent = 'Loading MD3 preview...';
+            previewCell.textContent = 'Loading model preview...';
 
             const hydrate = (support) => {
                 if (!support) {
-                    previewCell.textContent = 'MD3 preview unavailable.';
+                    previewCell.textContent = 'Model preview unavailable.';
                     if (metadata) {
                         metadata.isRendering = false;
                         metadata.hasActiveRenderer = false;
@@ -1634,7 +1769,7 @@
                 console.log('[MD3] Hydrated support for', filename, '->', !!THREE, !!OrbitControls, !!MD3Loader);
 
                 if (!THREE || !OrbitControls || !MD3Loader) {
-                    previewCell.textContent = 'MD3 preview unavailable.';
+                    previewCell.textContent = 'Model preview unavailable.';
                     if (metadata) {
                         metadata.isRendering = false;
                         metadata.hasActiveRenderer = false;
@@ -1643,9 +1778,12 @@
                 }
 
                 try {
+                    const isMd5 = /\.md5mesh$/i.test(filename);
                     const loader = new MD3Loader();
                     loader.scale = 1 / 64;
-                    const mesh = loader.parse(arrayBuffer);
+                    const mesh = isMd5
+                        ? createMd5Mesh(THREE, arrayBuffer, filename, metadata.entries)
+                        : loader.parse(arrayBuffer);
                     console.log('[MD3] Parsed mesh for', filename, mesh ? 'success' : 'failure');
 
                     if (!mesh) {
@@ -1666,15 +1804,17 @@
                         }
                     }
 
-                    if (mesh.material && typeof mesh.material.dispose === 'function') {
-                        mesh.material.dispose();
-                    }
+                    if (!isMd5) {
+                        if (mesh.material && typeof mesh.material.dispose === 'function') {
+                            mesh.material.dispose();
+                        }
 
-                    mesh.material = new THREE.MeshStandardMaterial({
-                        color: 0xdddddd,
-                        metalness: 0.1,
-                        roughness: 0.75
-                    });
+                        mesh.material = new THREE.MeshStandardMaterial({
+                            color: 0xdddddd,
+                            metalness: 0.1,
+                            roughness: 0.75
+                        });
+                    }
 
                     if (mesh.userData && Array.isArray(mesh.userData.shaderNames)) {
                         console.log('[MD3] Shader names for', filename, mesh.userData.shaderNames);
@@ -1729,7 +1869,7 @@
 
                     applyPivotRotation();
 
-                    const distance = Math.max(radius * 3.5, 2);
+                    const distance = Math.max(radius * (isMd5 ? 2 : 3.5), 2);
                     camera.position.set(distance, distance, distance);
                     camera.near = Math.max(distance / 100, 0.01);
                     camera.far = distance * 20;
@@ -1752,7 +1892,7 @@
                         }
                     }
                     if (!controls) {
-                        previewCell.textContent = 'MD3 preview unavailable.';
+                        previewCell.textContent = 'Model preview unavailable.';
                         return;
                     }
 
@@ -1996,7 +2136,9 @@
                     canvasEl.addEventListener('pointerup', endPointerDrag);
                     canvasEl.addEventListener('pointerleave', endPointerDrag);
                     canvasEl.addEventListener('lostpointercapture', endPointerDrag);
-                    resolveMD3TextureResource(filename, mesh.userData && mesh.userData.shaderNames)
+                    if (isMd5) {
+                        applyMd5Skins(THREE, mesh, filename, metadata.entries);
+                    } else resolveMD3TextureResource(filename, mesh.userData && mesh.userData.shaderNames)
                         .then((resource) => {
                             if (!resource || !resource.url) {
                                 console.debug('[MD3] No texture resource resolved for', filename);
@@ -2032,6 +2174,7 @@
                             console.warn(`Texture resolution error for ${filename}:`, error);
                         });
 
+                    const animationStart = performance.now();
                     const animate = () => {
                         if (disposed) {
                             return;
@@ -2043,6 +2186,9 @@
                             releaseRenderer({ clearContainer: true });
                             return;
                         }
+                        if (mesh.userData.animate && metadata.isInViewport) {
+                            mesh.userData.animate((performance.now() - animationStart) / 1000);
+                        }
                         controls.update();
                         renderer.render(scene, camera);
                         container.__md3AnimationId = requestAnimationFrame(animate);
@@ -2050,7 +2196,7 @@
                     animate();
                 } catch (err) {
                     console.error(`Error rendering MD3 preview for ${filename}:`, err);
-                    previewCell.textContent = 'Unable to render MD3 preview.';
+                    previewCell.textContent = 'Unable to render model preview.';
                     if (metadata) {
                         metadata.isRendering = false;
                         metadata.hasActiveRenderer = false;
@@ -2069,7 +2215,7 @@
 
             if (window.Q1ToolsMD3SupportReady) {
                 window.Q1ToolsMD3SupportReady.then(hydrate).catch(() => {
-                    previewCell.textContent = 'MD3 preview unavailable.';
+                    previewCell.textContent = 'Model preview unavailable.';
                 });
                 return;
             }
@@ -2082,7 +2228,7 @@
             setTimeout(() => {
                 window.removeEventListener('md3previewready', onReady);
                 if (!previewCell.querySelector('.md3-preview-container')) {
-                    previewCell.textContent = 'MD3 preview unavailable.';
+                    previewCell.textContent = 'Model preview unavailable.';
                 }
             }, 5000);
         }
@@ -2347,6 +2493,68 @@
             }
         }
 
+        function createSkyboxButton({ name, sides }) {
+            const paths = Object.fromEntries(Object.entries(sides).map(([side, entry]) => [side, entry.filename]));
+            const button = document.createElement('button');
+            button.className = 'load-model-btn skybox-btn';
+            button.textContent = 'View skybox';
+            button.addEventListener('click', () => {
+                openSkyboxViewer(name.split('/').pop(), paths, async (side) => sides[side].arrayBuffer);
+            });
+            return button;
+        }
+
+        const TEXT_FILE_PATTERN = /\.(cfg|rc|ent|txt|loc|lst|log|md|csv|json|qc|src|def|fgd|shader|skin)$/i;
+        const TEXT_PREVIEW_LINES = 10;
+        const TEXT_PREVIEW_CHARACTERS = 1000;
+
+        function decodeText(filename, arrayBuffer) {
+            try {
+                return new TextDecoder('utf-8', { fatal: true }).decode(arrayBuffer);
+            } catch (error) {
+                if (!/\.(cfg|rc|ent|loc)$/i.test(filename)) {
+                    return new TextDecoder('windows-1252').decode(arrayBuffer);
+                }
+            }
+            // Game files use Quake's own characters: the top bit only changes the color
+            return Array.from(new Uint8Array(arrayBuffer), (byte) => {
+                const code = byte & 127;
+                if (byte > 127 && code === 16) return '[';
+                if (byte > 127 && code === 17) return ']';
+                if (byte > 127 && code >= 18 && code <= 27) return String(code - 18);
+                return byte > 127 && code < 32 ? '\u00b7' : String.fromCharCode(code);
+            }).join('');
+        }
+
+        // Shows the start of a text file, with a button for the rest
+        function showTextPreview(previewCell, filename, arrayBuffer) {
+            const text = decodeText(filename, arrayBuffer).replace(/\0+$/, '').replace(/\r\n?/g, '\n').trimEnd();
+            if (!text || text.includes('\0')) {
+                return; // empty, or not really text
+            }
+
+            const lines = text.split('\n');
+            const start = lines.slice(0, TEXT_PREVIEW_LINES).join('\n').slice(0, TEXT_PREVIEW_CHARACTERS);
+            const textElement = document.createElement('pre');
+            textElement.className = 'text-preview';
+            textElement.textContent = start;
+            previewCell.appendChild(textElement);
+
+            if (start.length < text.length) {
+                const showAllLabel = `Show all (${lines.length} line${lines.length === 1 ? '' : 's'})`;
+                const toggleButton = document.createElement('button');
+                toggleButton.className = 'load-player-btn';
+                toggleButton.textContent = showAllLabel;
+                toggleButton.addEventListener('click', () => {
+                    const expand = toggleButton.textContent === showAllLabel;
+                    textElement.textContent = expand ? text : start;
+                    textElement.scrollTop = 0;
+                    toggleButton.textContent = expand ? 'Show less' : showAllLabel;
+                });
+                previewCell.appendChild(toggleButton);
+            }
+        }
+
         // main function to handle all the file types for viewing
         function processFileEntries(entries, table) {
             if (Array.isArray(entries)) {
@@ -2359,6 +2567,12 @@
                     }
                 });
             }
+
+            // Each complete skybox gets a button beside its first file
+            const skyboxes = new Map(findSkyboxes(
+                entries.filter((entry) => /^gfx\/env\//i.test(entry.filename)),
+                (entry) => entry.filename
+            ).map((skybox) => [entries.find((entry) => Object.values(skybox.sides).includes(entry)), skybox]));
 
             for (let i = 0; i < entries.length; i++) {
                 const entry = entries[i];
@@ -2393,6 +2607,9 @@
                 const row = table.insertRow();
                 const nameCell = row.insertCell();
                 nameCell.appendChild(link);
+                if (skyboxes.has(entry)) {
+                    nameCell.appendChild(createSkyboxButton(skyboxes.get(entry)));
+                }
                 const previewCell = row.insertCell();
                 previewCell.classList.add('preview-cell-style'); // Apply the style class
 
@@ -2843,8 +3060,12 @@
                     }
                 }
 
-                else if (/\.md3$/i.test(filename)) {
-                    registerMd3Preview(previewCell, filename, arrayBuffer);
+                else if (/\.(md3|md5mesh)$/i.test(filename)) {
+                    registerMd3Preview(previewCell, filename, arrayBuffer, entries);
+                }
+
+                else if (TEXT_FILE_PATTERN.test(filename)) {
+                    showTextPreview(previewCell, filename, arrayBuffer);
                 }
 
                 else if (/\.(mdl)$/i.test(filename)) {

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Directory Listing</title>
+    <meta charset="utf-8">
+    <title>Skyboxes</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
     <style>
         body {
@@ -27,6 +28,18 @@
         a {
             color: #b7b7b7;
         }
+        #fileList button {
+            margin-right: 8px;
+            padding: 4px 12px;
+            border: 1px solid #5b5b5b;
+            border-radius: 4px;
+            background-color: #444;
+            color: #fff;
+            cursor: pointer;
+        }
+        #fileList button:hover {
+            background-color: #555;
+        }
     </style>
 </head>
 <body>
@@ -38,12 +51,16 @@
             <tr>
                 <th onclick="sortTable('name')">Name</th>
                 <th onclick="sortTable('size')">Size</th>
+                <th></th>
             </tr>
         </thead>
         <tbody id="fileList"></tbody>
     </table>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.6.0/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tga-js@1.1.1/dist/umd/tga.js"></script>
     <script src="listing.js"></script>
+    <script src="skybox-viewer.js"></script>
     <script>
         const user = 'q1tools'; // Your GitHub username
         const repo = 'q1tools.github.io'; // Your repository name
@@ -73,43 +90,86 @@
             else if (size < 1024 * 1024) return (size / 1024).toFixed(2) + ' KB'; // Less than 1 MB
             else return (size / 1024 / 1024).toFixed(2) + ' MB'; // In MB
         }
-        fetchListing(user, repo, path)
-    .then(data => {
-        const fileList = document.getElementById('fileList');
-        data.forEach(file => {
 
-                // Skip 'index.html'
-    if (file.name.toLowerCase() === 'index.html') {
-        return; // Skip this iteration
-    }
+        const fileUrl = file => `https://raw.githubusercontent.com/${user}/${repo}/main/${path}/${encodeURIComponent(file.name)}`;
 
-            const row = document.createElement('tr');
-            const nameCell = document.createElement('td');
-            const sizeCell = document.createElement('td');
-            const link = document.createElement('a');
+        async function loadFile(file, signal) {
+            const response = await fetch(fileUrl(file), { signal });
+            if (!response.ok) throw new Error(`${file.name} could not be downloaded (error ${response.status}).`);
+            return response.arrayBuffer();
+        }
 
-            if (file.type === "dir") {
-    // If it's a directory, point to the specific directory on the github.io page
-    link.href = `https://${user}.github.io/${path}/${file.name}`;
-            } else {
-                // If it's a file, point to the raw content
-                link.href = `https://raw.githubusercontent.com/${user}/${repo}/master/${path}/${file.name}`;
-                link.setAttribute('download', '');
-                sizeCell.textContent = formatSize(file.size);
-                sizeCell.dataset.bytes = file.size;
+        async function downloadSkybox(skybox, button) {
+            const files = Object.values(skybox.sides);
+            let loaded = 0;
+            const showProgress = () => { button.textContent = `Downloading ${loaded} of 6…`; };
+            button.disabled = true;
+            showProgress();
+            try {
+                const zip = new JSZip();
+                await Promise.all(files.map(async file => {
+                    zip.file(`${path}/${file.name}`, await loadFile(file));
+                    loaded++;
+                    showProgress();
+                }));
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+                link.download = `${skybox.name}.zip`;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+            } catch (error) {
+                console.error(`Unable to download skybox ${skybox.name}:`, error);
+                alert(`Unable to download ${skybox.name}. ${error.message}`);
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Download';
             }
+        }
 
-            link.textContent = file.name;
-            nameCell.appendChild(link);
-            row.appendChild(nameCell);
-            row.appendChild(sizeCell);
-            fileList.appendChild(row);
-        });
-    })
-    .catch(error => showListingError(error, user, repo, path));
+        function addRow(name, bytes, ...actions) {
+            const row = document.getElementById('fileList').insertRow();
+            row.insertCell().append(name);
+            const sizeCell = row.insertCell();
+            if (bytes !== undefined) {
+                sizeCell.textContent = formatSize(bytes);
+                sizeCell.dataset.bytes = bytes;
+            }
+            row.insertCell().append(...actions);
+        }
 
+        function addButton(label, onClick) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.addEventListener('click', () => onClick(button));
+            return button;
+        }
 
+        fetchListing(user, repo, path)
+            .then(files => {
+                const skyboxes = findSkyboxes(files, file => file.name);
+                skyboxes.forEach(skybox => {
+                    const sides = Object.values(skybox.sides);
+                    const paths = Object.fromEntries(Object.entries(skybox.sides).map(([side, file]) => [side, file.name]));
+                    addRow(
+                        skybox.name,
+                        sides.reduce((total, file) => total + file.size, 0),
+                        addButton('View', () => openSkyboxViewer(skybox.name, paths,
+                            (side, signal) => loadFile(skybox.sides[side], signal))),
+                        addButton('Download', button => downloadSkybox(skybox, button))
+                    );
+                });
 
+                // Anything that isn't part of a complete skybox is still listed on its own
+                const shown = new Set(skyboxes.flatMap(skybox => Object.values(skybox.sides)));
+                files.filter(file => !shown.has(file) && file.name.toLowerCase() !== 'index.html').forEach(file => {
+                    const link = document.createElement('a');
+                    link.href = file.type === 'dir' ? `https://${user}.github.io/${path}/${file.name}` : fileUrl(file);
+                    link.textContent = file.name;
+                    addRow(link, file.type === 'dir' ? undefined : file.size);
+                });
+            })
+            .catch(error => showListingError(error, user, repo, path));
     </script>
 </body>
 </html>

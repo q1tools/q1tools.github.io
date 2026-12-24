@@ -307,27 +307,11 @@ function convertTgaFileToDataUrl(file) {
 }
 
 async function convertLmpFileToDataUrl(file) {
-  var IU = QuakeWebTools.ImageUtil;
-  var image = IU.getImageData(file.name, await file.arrayBuffer());
-  if (!(image.width > 0 && image.height > 0 && image.pixels.length >= image.width * image.height)) {
-    throw new Error("Not an LMP picture");
-  }
-
+  var skin = QuakeWebTools.MD5.readLmpSkin(file.name, await file.arrayBuffer());
   var canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  var ctx = canvas.getContext("2d");
-  var output = ctx.createImageData(image.width, image.height);
-  var isRGB = image.pixel_type === IU.PIXELTYPE_RGB;
-  var colors = isRGB ? image.pixels : QuakeWebTools.DEFAULT_PALETTE.colors;
-  for (var i = 0; i < image.width * image.height; i++) {
-    var c = 3 * (isRGB ? i : image.pixels[i]);
-    output.data[4 * i] = colors[c];
-    output.data[4 * i + 1] = colors[c + 1];
-    output.data[4 * i + 2] = colors[c + 2];
-    output.data[4 * i + 3] = 255; // skins have no transparent color
-  }
-  ctx.putImageData(output, 0, 0);
+  canvas.width = skin.width;
+  canvas.height = skin.height;
+  canvas.getContext("2d").putImageData(skin, 0, 0);
   return canvas.toDataURL("image/png");
 }
 
