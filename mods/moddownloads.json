@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "mods": [
     {
       "id": "ad",
@@ -310,14 +310,14 @@
     {
       "id": "mc_xmas26",
       "title": "Xmas Jam 2026",
-      "tag": "mc_xmas26-1",
+      "tag": "mc_xmas26-2",
       "install_dir": "mc_xmas26",
-      "size": "143 MB",
+      "size": "144 MB",
       "asset": {
-        "filename": "mc_xmas26.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/mc_xmas26-1/mc_xmas26.zip",
-        "sha256": "926b4caf7e0a4a7c630000b99fd06d4ac6def9a60654ae6a2cce0e3af1ae836a",
-        "size": "143 MB"
+        "filename": "mc_xmas26.1.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/mc_xmas26-2/mc_xmas26.1.zip",
+        "sha256": "f0e43e60508966e8390e6e6fdfc863b3428ce07de4e1747399f3b0a5af973132",
+        "size": "144 MB"
       }
     },
     {
