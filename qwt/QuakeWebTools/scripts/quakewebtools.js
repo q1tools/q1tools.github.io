@@ -492,8 +492,8 @@ function viewMDL(mdl) {
 }
 
 /**
-* View an MD3 or MD5 model.
-* @param {QuakeWebTools.MD3|QuakeWebTools.MD5Mesh} model
+* View an MD3, MD5 or IQM model.
+* @param {QuakeWebTools.MD3|QuakeWebTools.MD5Mesh|QuakeWebTools.IQM} model
 */
 function viewModel(model) {
   var viewer = {
@@ -567,7 +567,7 @@ function viewModel(model) {
   }
   animate();
 
-  if (model instanceof QuakeWebTools.MD5Mesh) {
+  if (model.pose) {
     var animations = [];
     var animationPicker = null;
 
@@ -578,14 +578,8 @@ function viewModel(model) {
       model.center();
     };
 
-    /**
-    * Play an MD5 animation, and offer it in a list under the model.
-    * @return {String} Why it doesn't fit this model, or an empty string if it does.
-    */
-    viewer.addAnimation = function(anim) {
-      var mismatch = anim.getMismatch(model);
-      if (mismatch) return mismatch;
-
+    // Offer an animation in a list under the model, and play it
+    var addAnimation = function(anim) {
       if (!animationPicker) {
         var label = document.createElement("label");
         label.style.display = "block";
@@ -604,8 +598,22 @@ function viewModel(model) {
       }
       animationPicker.value = String(index);
       playAnimation(index);
-      return "";
     };
+
+    if (model instanceof QuakeWebTools.MD5Mesh) {
+      /**
+      * Play an MD5 animation.
+      * @return {String} Why it doesn't fit this model, or an empty string if it does.
+      */
+      viewer.addAnimation = function(anim) {
+        var mismatch = anim.getMismatch(model);
+        if (!mismatch) addAnimation(anim);
+        return mismatch;
+      };
+    } else if (model.animations.length) {
+      model.animations.forEach(addAnimation); // an IQM brings its own
+      addAnimation(model.animations[0]);
+    }
   }
 
   function onWindowResize() {

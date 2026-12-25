@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>MD3 Viewer</title>
+    <title>MD3 / IQM Viewer</title>
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -13,15 +13,19 @@
 </head>
 
 <body>
-    <h1 class="header-container"><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a><img src="md3.png" class="header-image" alt="">MD3 Viewer</h1>
-    <div id="md3DropZone" role="button" tabindex="0" class="drop-zone">Drag or click to select md3 model (.md3) <span style="color:#e85860;">and</span> a texture (.png or .jpg). Textures are not embedded in md3 models.</div>
-    <input type="file" id="md3Input" accept=".md3, .jpg, .jpeg, .png, application/octet-stream" hidden multiple>
+    <h1 class="header-container"><a class="home-link" href="../" aria-label="All tools" title="All tools">&#8592;</a><img src="md3.png" class="header-image" alt="">MD3 / IQM Viewer</h1>
+    <div id="md3DropZone" role="button" tabindex="0" class="drop-zone">Drag or click to select md3 or iqm model (.md3/.iqm) <span style="color:#e85860;">and</span> a texture (.png or .jpg). Textures are not embedded in these models.</div>
+    <input type="file" id="md3Input" accept=".md3, .iqm, .jpg, .jpeg, .png, application/octet-stream" hidden multiple>
     <!-- Add this viewer div -->
     <div id="message" class="message" role="status"></div>
+    <label id="animationBox" class="message" hidden>Animation: <select id="animations"></select></label>
     <div id="viewer"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/three@0.129.0/build/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.129.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="../qwt/QuakeWebTools/scripts/util/fileutil.js"></script>
+    <script src="../qwt/QuakeWebTools/scripts/types/md5.js"></script>
+    <script src="../qwt/QuakeWebTools/scripts/types/iqm.js"></script>
     <script>
         class MD3Loader {
             constructor(manager) {
@@ -270,6 +274,8 @@
 
         let model; // Variable to store the current model
         let texture; // Variable to store the current texture
+        let animation = null; // The IQM animation being played, if any
+        let animationStart = 0;
 
         // Drag-and-Drop Setup
         const dropArea = document.getElementById('md3DropZone');
@@ -303,10 +309,10 @@
 
         // Accepts a model, a texture or both; each stays in place until it is replaced
         async function loadFiles(files) {
-            const md3File = files.find(file => /\.md3$/i.test(file.name));
+            const modelFile = files.find(file => /\.(md3|iqm)$/i.test(file.name));
             const textureFile = files.find(file => /\.(png|jpe?g)$/i.test(file.name));
-            if (!md3File && !textureFile) {
-                if (files.length) showMessage('Choose a .md3 model, or a .png or .jpg texture.');
+            if (!modelFile && !textureFile) {
+                if (files.length) showMessage('Choose a .md3 or .iqm model, or a .png or .jpg texture.');
                 return;
             }
             const problems = [];
@@ -319,22 +325,27 @@
                 }
             }
 
-            if (md3File) {
+            if (modelFile) {
+                const isIqm = /\.iqm$/i.test(modelFile.name);
                 try {
-                    const object = new MD3Loader().parse(await md3File.arrayBuffer());
+                    const buffer = await modelFile.arrayBuffer();
+                    const iqm = isIqm ? new QuakeWebTools.IQM(modelFile.name, buffer) : null;
+                    const object = iqm ? QuakeWebTools.MD5.createMesh(THREE, iqm) : new MD3Loader().parse(buffer);
                     if (!object) throw new Error('Not an MD3 model');
-                    showModel(object);
+                    showModel(object, iqm ? iqm.animations : []);
                 } catch (error) {
-                    console.error('Error parsing MD3 file:', error);
-                    problems.push(`${md3File.name} is not a valid MD3 model.`);
+                    console.error('Error parsing model file:', error);
+                    problems.push(`${modelFile.name} is not a valid ${isIqm ? 'IQM' : 'MD3'} model.`);
                 }
             }
 
             if (model && texture) {
-                model.material.map = texture;
-                model.material.needsUpdate = true;
+                for (const material of [model.material].flat()) {
+                    material.map = texture;
+                    material.needsUpdate = true;
+                }
             }
-            if (!problems.length && !model) problems.push('Texture ready. Now add the .md3 model.');
+            if (!problems.length && !model) problems.push('Texture ready. Now add the .md3 or .iqm model.');
             else if (!problems.length && !texture) problems.push('Add a .png or .jpg texture to see its skin.');
             showMessage(problems.join(' '));
         }
@@ -343,7 +354,7 @@
             const url = URL.createObjectURL(file);
             try {
                 const loaded = await new THREE.TextureLoader().loadAsync(url);
-                loaded.flipY = false; // MD3 texture coordinates start at the top
+                loaded.flipY = false; // Quake texture coordinates start at the top
                 return loaded;
             } finally {
                 URL.revokeObjectURL(url);
@@ -351,13 +362,14 @@
         }
 
         // Stands the model up and moves the camera so models of any size fill the view
-        function showModel(object) {
+        function showModel(object, animations) {
             if (model) {
                 scene.remove(model);
                 model.geometry.dispose();
-                model.material.dispose();
+                [model.material].flat().forEach(material => material.dispose());
             }
             model = object;
+            offerAnimations(animations);
             model.rotation.set(-Math.PI / 2, 0, 0); // Quake's up is z, three.js's is y
 
             const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
@@ -370,9 +382,27 @@
             camera.position.set(3, 1.5, 3);
         }
 
+        // Plays the first animation, and lists them all if there are any
+        function offerAnimations(animations) {
+            const picker = document.getElementById('animations');
+            picker.replaceChildren(
+                new Option('None (default pose)', -1),
+                ...animations.map((item, index) => new Option(item.filename, index))
+            );
+            picker.onchange = () => {
+                animation = animations[picker.value] || null;
+                animationStart = performance.now();
+                if (model.userData.pose) model.userData.pose(animation && animation.getJoints(0));
+            };
+            picker.value = animations.length ? 0 : -1;
+            picker.onchange();
+            document.getElementById('animationBox').hidden = !animations.length;
+        }
+
         // Render loop
         function animate() {
             requestAnimationFrame(animate);
+            if (animation) model.userData.pose(animation.getJoints((performance.now() - animationStart) / 1000));
             controls.update(); // Required if controls.enableDamping = true
             renderer.render(scene, camera);
         }

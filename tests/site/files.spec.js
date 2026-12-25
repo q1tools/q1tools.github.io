@@ -14,6 +14,17 @@ test('PAK Tool lists a PAK', async ({ page }) => {
     await expect(page.locator('#packfilecontents')).toContainText('readme.txt');
 });
 
+test('PAK Tool previews IQM models', async ({ page }) => {
+    await page.goto('/pak/');
+    await choose(page, '#packfile', ['models.pak', samples.pak([
+        ['progs/still.iqm', samples.stillIqm()], ['progs/moving.iqm', samples.iqm()], ['progs/bad.iqm', junk],
+    ])]);
+    await expect(page.locator('.md3-preview-container canvas')).toHaveCount(2);
+    const damaged = page.locator('#packfilecontents tr').last();
+    await damaged.scrollIntoViewIfNeeded(); // previews load once they are on screen
+    await expect(damaged).toContainText('Unable to render model preview.');
+});
+
 test('PAK Tool flags incomplete files', async ({ page }) => {
     const pak = samples.pak([['a.txt', 'hello'], ['b.txt', 'hello']]);
     pak.writeInt32LE(9999, pak.length - 4); // b.txt now runs past the end
@@ -83,7 +94,7 @@ for (const [kind, contents] of Object.entries(BAD)) {
 
 test('Quake Web Tools opens each kind of file', async ({ page, seen }) => {
     for (const [name, contents] of [
-        ['map.bsp', samples.bsp()], ['armor.mdl', samples.mdl()], ['item.md3', samples.md3()], ['pic.lmp', samples.lmp],
+        ['map.bsp', samples.bsp()], ['armor.mdl', samples.mdl()], ['item.md3', samples.md3()], ['item.iqm', samples.stillIqm()], ['pic.lmp', samples.lmp],
         ['tex.wad', samples.wad(['metal'])],
     ]) {
         await page.goto('/qwt/');
@@ -93,10 +104,22 @@ test('Quake Web Tools opens each kind of file', async ({ page, seen }) => {
     expect(seen.alerts).toEqual([]);
 });
 
+test("Quake Web Tools plays an IQM's own animations", async ({ page, seen }) => {
+    await page.goto('/qwt/');
+    await choose(page, '#file_input', ['flag.iqm', samples.iqm()], ['skin.png', samples.png(8, 8)]);
+    const picker = page.locator('#file-content select');
+    await expect(picker.locator('option')).toHaveText(['None (default pose)', 'wave', 'grow']);
+    await expect(picker).toHaveValue('0');
+    await picker.selectOption('grow');
+    await picker.selectOption('None (default pose)');
+    await choose(page, '#file_input', ['old.iqm', samples.iqm({ version: 1 })]);
+    await expect.poll(() => seen.alerts.join()).toContain('only version 2 is supported');
+});
+
 for (const [kind, contents] of Object.entries(BAD)) {
     test(`Quake Web Tools reports ${kind} files`, async ({ page, seen }) => {
         await page.goto('/qwt/');
-        for (const extension of ['bsp', 'mdl', 'md3', 'pak', 'pk3', 'wad', 'pcx', 'spr']) {
+        for (const extension of ['bsp', 'mdl', 'md3', 'iqm', 'pak', 'pk3', 'wad', 'pcx', 'spr']) {
             await choose(page, '#file_input', [`bad.${extension}`, contents]);
             await expect.poll(() => seen.alerts.length, `bad.${extension}`).toBe(1);
             seen.alerts.length = 0;
@@ -127,7 +150,7 @@ for (const [kind, contents] of Object.entries(BAD)) {
     });
 }
 
-test('MD3 Viewer shows a model', async ({ page }) => {
+test('MD3 / IQM Viewer shows an MD3', async ({ page }) => {
     await page.goto('/md3/');
     await choose(page, '#md3Input', ['ITEM.MD3', samples.md3()]);
     await expect(page.locator('#message')).toHaveText('Add a .png or .jpg texture to see its skin.');
@@ -135,11 +158,27 @@ test('MD3 Viewer shows a model', async ({ page }) => {
     await expect(page.locator('#message')).toHaveText('');
 });
 
+test('MD3 / IQM Viewer shows an IQM and its animations', async ({ page }) => {
+    const animations = page.locator('#animationBox');
+    await page.goto('/md3/');
+    await choose(page, '#md3Input', ['FLAG.IQM', samples.iqm()]);
+    await expect(page.locator('#message')).toHaveText('Add a .png or .jpg texture to see its skin.');
+    await expect(animations).toBeVisible();
+    await page.selectOption('#animations', 'grow');
+    await choose(page, '#md3Input', ['skin.png', samples.md3Skin()]);
+    await expect(page.locator('#message')).toHaveText('');
+    await expect(page.locator('#animations')).toHaveValue('1'); // a new skin doesn't restart it
+    await choose(page, '#md3Input', ['item.iqm', samples.stillIqm()]);
+    await expect(animations).toBeHidden();
+});
+
 for (const [kind, contents] of Object.entries(BAD)) {
-    test(`MD3 Viewer reports ${kind} files`, async ({ page }) => {
+    test(`MD3 / IQM Viewer reports ${kind} files`, async ({ page }) => {
         await page.goto('/md3/');
         await choose(page, '#md3Input', ['bad.md3', contents]);
         await expect(page.locator('#message')).toHaveText('bad.md3 is not a valid MD3 model.');
+        await choose(page, '#md3Input', ['bad.iqm', contents]);
+        await expect(page.locator('#message')).toHaveText('bad.iqm is not a valid IQM model.');
     });
 }
 

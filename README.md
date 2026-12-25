@@ -25,7 +25,7 @@ No installs, no build step — everything runs client-side in the browser.
 | **MDL Tool** | View and edit Quake `.mdl` alias models |
 | **BSP Forge** | Recover editable `.map` source from compiled BSP maps |
 | **Skybox Creator** | Turn panoramas into Quake skybox faces |
-| **MD3 Viewer** | View Quake 3 `.md3` models |
+| **MD3 / IQM Viewer** | View Quake 3 `.md3` and Inter-Quake `.iqm` models |
 | **MD5 Viewer** | View `.md5mesh` / `.md5anim` skeletal models |
 | **VIS Tool** | Compute PVS visibility data for BSP maps |
 | **LIT Reverse Engineer** | Analyze BSP/LIT lighting and reconstruct settings |
@@ -91,13 +91,16 @@ WebGL renderer for `.md5mesh` / `.md5anim` skeletal models.
 | glMatrix 0.9.4 (Brandon Jones, Colin MacKenzie IV) | https://github.com/toji/gl-matrix |
 | jQuery 1.5 | https://github.com/jquery/jquery |
 
-### MD3 Viewer
+### MD3 / IQM Viewer
 
-WebGL viewer for Quake 3 `.md3` models.
+WebGL viewer for Quake 3 `.md3` and Inter-Quake `.iqm` models. PAK Tool and Quake
+Web Tools read `.iqm` files with the same code.
 
 | Source | Link |
 | --- | --- |
 | three.js (mrdoob & contributors) | https://github.com/mrdoob/three.js |
+| IQM format and reference viewer (Lee Salzman) | https://github.com/lsalzman/iqm |
+| QSS-M (woods), FTE skin extension and engine behavior | https://github.com/timbergeron/QSS-M |
 
 ### Demo Tool
 
@@ -172,7 +175,7 @@ Third-party libraries loaded across the various tools.
 | Library | Used by | Link |
 | --- | --- | --- |
 | Font Awesome | all (icons) | https://github.com/FortAwesome/Font-Awesome |
-| three.js | MD3 Viewer, PAK Tool | https://github.com/mrdoob/three.js |
+| three.js | MD3 / IQM Viewer, PAK Tool | https://github.com/mrdoob/three.js |
 | `<model-viewer>` (Google) | PAK Tool | https://github.com/google/model-viewer |
 | howler.js (James Simpson / GoldFire Studios) | PAK Tool | https://github.com/goldfire/howler.js |
 | tga-js | Quake Web Tools, PAK Tool | https://github.com/Smolkale/tga-js |

@@ -32,6 +32,7 @@
     <script src="QuakeWebTools/scripts/types/bsp.js"></script>
     <script src="QuakeWebTools/scripts/types/mdl.js"></script>
     <script src="../qwt/QuakeWebTools/scripts/types/md5.js"></script>
+    <script src="../qwt/QuakeWebTools/scripts/types/iqm.js"></script>
     <!--application-->
     <script src="QuakeWebTools/scripts/quakewebtools.js"></script>
     <script type="importmap">
@@ -1207,7 +1208,7 @@
             renderMD3Preview(metadata.arrayBuffer, previewCell, metadata.filename);
         }
 
-        // entries: every file in the archive, where an MD5 model finds its skins and animation
+        // entries: every file in the archive, where MD5 and IQM models find their skins, and MD5 its animation
         function registerMd3Preview(previewCell, filename, arrayBuffer, entries) {
             if (!(arrayBuffer instanceof ArrayBuffer)) {
                 previewCell.textContent = 'Model data unavailable.';
@@ -1620,82 +1621,47 @@
         }
 
         /**
-         * Build an MD5 model, playing the animation with the same name if the archive has one.
+         * Build an MD5 or IQM model, playing an animation if there is one. An IQM holds its own;
+         * an MD5 model's is a file with the same name.
          * Call mesh.userData.animate(seconds) to move it.
          */
-        function createMd5Mesh(THREE, arrayBuffer, filename, entries) {
-            const model = new QuakeWebTools.MD5Mesh(filename, arrayBuffer);
-            let animation = null;
-            const animationEntry = findPakEntry(entries, filename.replace(/\.md5mesh$/i, '.md5anim'));
-            if (animationEntry) {
-                try {
-                    const candidate = new QuakeWebTools.MD5Anim(animationEntry.filename, animationEntry.arrayBuffer);
-                    const mismatch = candidate.getMismatch(model);
-                    if (mismatch) {
-                        throw new Error(`${animationEntry.filename} doesn't fit ${filename}: ${mismatch}.`);
-                    }
-                    animation = candidate;
-                } catch (error) {
-                    console.warn('Showing the MD5 model without its animation:', error);
-                }
+        function createSkeletalMesh(THREE, arrayBuffer, filename, entries) {
+            const isIqm = /\.iqm$/i.test(filename);
+            const model = new QuakeWebTools[isIqm ? 'IQM' : 'MD5Mesh'](filename, arrayBuffer);
+            const animation = isIqm ? model.animations[0] : findMd5Animation(model, filename, entries);
+
+            const mesh = QuakeWebTools.MD5.createMesh(THREE, model);
+            if (animation) {
+                mesh.userData.animate = (seconds) => mesh.userData.pose(animation.getJoints(seconds));
+                mesh.userData.animate(0);
             }
-
-            const vertexCount = model.surfaces.reduce((total, surface) => total + surface.verts.length, 0);
-            const positions = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
-            const normals = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
-            const uvs = new Float32Array(vertexCount * 2);
-            const indices = [];
-            const materials = [];
-            const geometry = new THREE.BufferGeometry();
-            let firstVertex = 0;
-
-            model.surfaces.forEach((surface, index) => {
-                uvs.set(surface.uvs, firstVertex * 2);
-                geometry.addGroup(indices.length, surface.indices.length, index);
-                for (let i = 0; i < surface.indices.length; i += 3) {
-                    // Quake triangles are clockwise; three.js would show their back faces
-                    indices.push(
-                        firstVertex + surface.indices[i],
-                        firstVertex + surface.indices[i + 2],
-                        firstVertex + surface.indices[i + 1]
-                    );
-                }
-                materials.push(new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.1, roughness: 0.75 }));
-                firstVertex += surface.verts.length;
-            });
-            geometry.setAttribute('position', positions);
-            geometry.setAttribute('normal', normals);
-            geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-            geometry.setIndex(indices);
-
-            const animate = (seconds) => {
-                model.pose(animation && animation.getJoints(seconds));
-                let offset = 0;
-                model.surfaces.forEach((surface) => {
-                    positions.array.set(surface.vertices, offset);
-                    normals.array.set(surface.normals, offset);
-                    offset += surface.vertices.length;
-                });
-                positions.needsUpdate = true;
-                normals.needsUpdate = true;
-            };
-            animate(0);
-
-            const mesh = new THREE.Mesh(geometry, materials);
-            mesh.frustumCulled = false; // animations can move it outside its original bounds
-            mesh.userData.shaderNames = model.surfaces.map((surface) => surface.shader);
-            mesh.userData.animate = animation ? animate : null;
             return mesh;
         }
 
+        function findMd5Animation(model, filename, entries) {
+            const entry = findPakEntry(entries, filename.replace(/\.md5mesh$/i, '.md5anim'));
+            if (!entry) return null;
+            try {
+                const animation = new QuakeWebTools.MD5Anim(entry.filename, entry.arrayBuffer);
+                const mismatch = animation.getMismatch(model);
+                if (mismatch) {
+                    throw new Error(`${entry.filename} doesn't fit ${filename}: ${mismatch}.`);
+                }
+                return animation;
+            } catch (error) {
+                console.warn('Showing the MD5 model without its animation:', error);
+                return null;
+            }
+        }
+
         // Quake engines look for "<shader>_00_00" beside the model, so try that name first
-        function findMd5Skin(entries, filename, shader) {
+        function findSkeletalSkin(entries, filename, shader) {
             const directory = filename.slice(0, filename.lastIndexOf('/') + 1);
             const shaderPath = shader.replace(/\.[a-z0-9]+$/i, '');
             const names = [
                 directory + shaderPath.split(/[\\/]/).pop(),
                 shaderPath,
-                filename.replace(/\.md5mesh$/i, '')
+                filename.replace(/\.(md5mesh|iqm)$/i, '')
             ];
             for (const name of names) {
                 for (const suffix of ['_00_00', '']) {
@@ -1708,7 +1674,7 @@
             return null;
         }
 
-        async function loadMd5Skin(THREE, entry) {
+        async function loadSkeletalSkin(THREE, entry) {
             const extension = entry.filename.split('.').pop().toLowerCase();
             let texture;
             if (extension === 'lmp') {
@@ -1731,11 +1697,11 @@
             return texture;
         }
 
-        function applyMd5Skins(THREE, mesh, filename, entries) {
+        function applySkeletalSkins(THREE, mesh, filename, entries) {
             mesh.userData.shaderNames.forEach((shader, index) => {
-                const entry = findMd5Skin(entries, filename, shader);
+                const entry = findSkeletalSkin(entries, filename, shader);
                 if (!entry) return;
-                loadMd5Skin(THREE, entry).then((texture) => {
+                loadSkeletalSkin(THREE, entry).then((texture) => {
                     mesh.material[index].map = texture;
                     mesh.material[index].needsUpdate = true;
                 }).catch((error) => {
@@ -1788,11 +1754,11 @@
                 }
 
                 try {
-                    const isMd5 = /\.md5mesh$/i.test(filename);
+                    const isSkeletal = /\.(md5mesh|iqm)$/i.test(filename);
                     const loader = new MD3Loader();
                     loader.scale = 1 / 64;
-                    const mesh = isMd5
-                        ? createMd5Mesh(THREE, arrayBuffer, filename, metadata.entries)
+                    const mesh = isSkeletal
+                        ? createSkeletalMesh(THREE, arrayBuffer, filename, metadata.entries)
                         : loader.parse(arrayBuffer);
                     console.log('[MD3] Parsed mesh for', filename, mesh ? 'success' : 'failure');
 
@@ -1814,7 +1780,7 @@
                         }
                     }
 
-                    if (!isMd5) {
+                    if (!isSkeletal) {
                         if (mesh.material && typeof mesh.material.dispose === 'function') {
                             mesh.material.dispose();
                         }
@@ -1879,7 +1845,7 @@
 
                     applyPivotRotation();
 
-                    const distance = Math.max(radius * (isMd5 ? 2 : 3.5), 2);
+                    const distance = Math.max(radius * (isSkeletal ? 2 : 3.5), 2);
                     camera.position.set(distance, distance, distance);
                     camera.near = Math.max(distance / 100, 0.01);
                     camera.far = distance * 20;
@@ -2146,8 +2112,8 @@
                     canvasEl.addEventListener('pointerup', endPointerDrag);
                     canvasEl.addEventListener('pointerleave', endPointerDrag);
                     canvasEl.addEventListener('lostpointercapture', endPointerDrag);
-                    if (isMd5) {
-                        applyMd5Skins(THREE, mesh, filename, metadata.entries);
+                    if (isSkeletal) {
+                        applySkeletalSkins(THREE, mesh, filename, metadata.entries);
                     } else resolveMD3TextureResource(filename, mesh.userData && mesh.userData.shaderNames)
                         .then((resource) => {
                             if (!resource || !resource.url) {
@@ -3070,7 +3036,7 @@
                     }
                 }
 
-                else if (/\.(md3|md5mesh)$/i.test(filename)) {
+                else if (/\.(md3|md5mesh|iqm)$/i.test(filename)) {
                     registerMd3Preview(previewCell, filename, arrayBuffer, entries);
                 }
 

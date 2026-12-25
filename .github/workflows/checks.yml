@@ -39,7 +39,7 @@ jobs:
           cache-dependency-path: tests/site/package-lock.json
 
       - name: Unit tests
-        run: node --test bsptrim/core.test.js mdl/tests/outline.test.js decompile/tests/*.test.mjs
+        run: node --test bsptrim/core.test.js mdl/tests/outline.test.js tests/iqm.test.js decompile/tests/*.test.mjs
 
       - name: Install the browser
         working-directory: tests/site

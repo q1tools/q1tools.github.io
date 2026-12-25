@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { root } = require('./helpers');
+const { build: iqm } = require('../iqm-sample');
 
 const repoFile = name => fs.readFileSync(path.join(root, name));
 
@@ -85,10 +86,11 @@ const demo = Buffer.concat([Buffer.from('-1\n'), int32(1, 0, 0, 0), Buffer.from(
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 1h8v8h-8z"/></svg>';
 
 module.exports = {
-    lmp, tga, png, pak, wad, save, ipLog, demo, svg,
+    lmp, tga, png, pak, wad, save, ipLog, demo, svg, iqm,
     bsp: () => repoFile('maps/0-9/100m.bsp'),
     mdl: () => repoFile('tests/armor.mdl'),
     md3: () => repoFile('tests/invulner.md3'),
+    stillIqm: () => repoFile('tests/invulner.iqm'),
     md3Skin: () => repoFile('tests/invulner.png'),
     md5mesh: () => repoFile('tests/player.md5mesh'),
     md5anim: () => repoFile('tests/player.md5anim'),

@@ -91,3 +91,12 @@ footer {
     margin: 0 16px;
     text-align: center;
 }
+
+label.message {
+    display: block;
+    margin-bottom: 8px;
+}
+
+label.message[hidden] {
+    display: none;
+}

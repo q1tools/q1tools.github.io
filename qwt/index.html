@@ -30,6 +30,7 @@
     <script src="QuakeWebTools/scripts/types/mdl.js"></script>
     <script src="QuakeWebTools/scripts/types/md3.js"></script>
     <script src="QuakeWebTools/scripts/types/md5.js"></script>
+    <script src="QuakeWebTools/scripts/types/iqm.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tga-js@1.1.1/dist/umd/tga.js"></script>
     <!--application-->
     <script src="QuakeWebTools/scripts/quakewebtools.js"></script>
@@ -45,8 +46,8 @@
            aria-label="Drop files here">
         <h1 style="font-size: 2em">DROP FILES HERE</h1>
         <p>Drag Quake file format files (pak, pk3, wad, bsp, lmp, pcx, spr, mdl, md3,
-        md5mesh, pal) into this area to load their content in your browser. For
-        MD3 and MD5 models you can also drop a matching skin (PNG, JPG, TGA or LMP),
+        md5mesh, iqm, pal) into this area to load their content in your browser. For
+        MD3, MD5 and IQM models you can also drop a matching skin (PNG, JPG, TGA or LMP),
         and md5anim files to animate an MD5 model. Prefer to pick files manually? Use the select button below.</p>
         <div id="file-content" class="" style="border:0">
         </div>
@@ -66,7 +67,7 @@
       <!-- Hidden file input to support click-to-select -->
       <input id="file_input" type="file" style="display:none"
              multiple
-             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.md5mesh,.md5anim,.pal,.png,.jpg,.jpeg,.tga,application/octet-stream" />
+             accept=".pak,.pk3,.wad,.bsp,.lmp,.pcx,.spr,.mdl,.md3,.md5mesh,.md5anim,.iqm,.pal,.png,.jpg,.jpeg,.tga,application/octet-stream" />
     </article>
 
 
@@ -174,7 +175,7 @@ async function processFileList(fileList) {
   var textures = [];
   var animations = [];
   var others = [];
-  var hasModel = files.some(function (file) { return file && /\.(md3|md5mesh)$/i.test(file.name); });
+  var hasModel = files.some(function (file) { return file && /\.(md3|md5mesh|iqm)$/i.test(file.name); });
   files.forEach(function (file) {
     if (!file || !file.name) {
       others.push(file);
@@ -454,6 +455,7 @@ function handleFile(file) {
           break;
         case "md3":
         case "md5mesh":
+        case "iqm":
           console.log("[QWT][MD3] Creating viewer for:", filename, "pending texture:", (G.PENDING_MD3_TEXTURE && G.PENDING_MD3_TEXTURE.name) || "<none>");
           var viewer = viewModel(file_entry.obj);
           QWT.ANIMATION_ID = viewer.animationId;
@@ -474,7 +476,7 @@ function handleFile(file) {
       }
     } catch (err) {
       console.error("Failed to process file:", file.name, err);
-      alert(/^Invalid MD/.test(err.message) ? err.message :
+      alert(/^Invalid (MD|IQM)/.test(err.message) ? err.message :
         "Could not open " + file.name + ". The file may be damaged.");
     } finally {
       hideLoadingIndicator();

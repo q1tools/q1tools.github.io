@@ -123,6 +123,97 @@ QuakeWebTools.MD5.rotate = function(q, x, y, z) {
 };
 
 /**
+* Work out smooth normals for a surface.
+* @param {Float32Array} pos Vertex positions.
+* @param {Uint32Array} indices Triangles, wound clockwise.
+* @return {Float32Array}
+*/
+QuakeWebTools.MD5.smoothNormals = function(pos, indices) {
+  var normals = new Float32Array(pos.length);
+  var shared = {}; // vertices split along texture seams share one normal
+  var keys = [];
+  for (var v = 0; v < pos.length / 3; ++v) {
+    keys[v] = [0, 1, 2].map(function(axis) { return Math.round(pos[v * 3 + axis] * 1000); }).join();
+    shared[keys[v]] = [0, 0, 0];
+  }
+
+  for (var i = 0; i < indices.length; i += 3) {
+    var a = indices[i], b = indices[i + 1], c = indices[i + 2];
+    var ab = [0, 1, 2].map(function(axis) { return pos[b * 3 + axis] - pos[a * 3 + axis]; });
+    var ac = [0, 1, 2].map(function(axis) { return pos[c * 3 + axis] - pos[a * 3 + axis]; });
+    var normal = [
+      ac[1] * ab[2] - ac[2] * ab[1],
+      ac[2] * ab[0] - ac[0] * ab[2],
+      ac[0] * ab[1] - ac[1] * ab[0]
+    ];
+    [a, b, c].forEach(function(v) {
+      for (var axis = 0; axis < 3; ++axis) shared[keys[v]][axis] += normal[axis];
+    });
+  }
+
+  keys.forEach(function(key, v) {
+    var n = shared[key];
+    var length = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1;
+    normals.set([n[0] / length, n[1] / length, n[2] / length], v * 3);
+  });
+  return normals;
+};
+
+/**
+* Build one mesh from an MD5Mesh or IQM, with a material per surface. For pages with a newer
+* three.js than Quake Web Tools has; that one uses toThreeGroup.
+* @param {Object} THREE
+* @param {QuakeWebTools.MD5Mesh|QuakeWebTools.IQM} model
+* @return {THREE.Mesh} Call mesh.userData.pose(joints) to move it, as with model.pose.
+*/
+QuakeWebTools.MD5.createMesh = function(THREE, model) {
+  var vertexCount = model.surfaces.reduce(function(total, surface) { return total + surface.vertices.length / 3; }, 0);
+  var positions = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
+  var normals = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
+  var uvs = new Float32Array(vertexCount * 2);
+  var indices = [];
+  var materials = [];
+  var geometry = new THREE.BufferGeometry();
+  var firstVertex = 0;
+
+  model.surfaces.forEach(function(surface, index) {
+    uvs.set(surface.uvs, firstVertex * 2);
+    geometry.addGroup(indices.length, surface.indices.length, index);
+    for (var i = 0; i < surface.indices.length; i += 3) {
+      // Quake triangles are clockwise; three.js would show their back faces
+      indices.push(
+        firstVertex + surface.indices[i],
+        firstVertex + surface.indices[i + 2],
+        firstVertex + surface.indices[i + 1]
+      );
+    }
+    materials.push(new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.1, roughness: 0.75 }));
+    firstVertex += surface.vertices.length / 3;
+  });
+  geometry.setAttribute("position", positions);
+  geometry.setAttribute("normal", normals);
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+
+  var mesh = new THREE.Mesh(geometry, materials);
+  mesh.frustumCulled = false; // animations can move it outside its original bounds
+  mesh.userData.shaderNames = model.surfaces.map(function(surface) { return surface.shader; });
+  mesh.userData.pose = function(joints) {
+    var offset = 0;
+    model.pose(joints);
+    model.surfaces.forEach(function(surface) {
+      positions.array.set(surface.vertices, offset);
+      normals.array.set(surface.normals, offset);
+      offset += surface.vertices.length;
+    });
+    positions.needsUpdate = true;
+    normals.needsUpdate = true;
+  };
+  mesh.userData.pose(null);
+  return mesh;
+};
+
+/**
 * MD5 mesh (.md5mesh): a skeleton and the surfaces attached to it.
 * Has the same viewer interface as QuakeWebTools.MD3.
 * @constructor
@@ -225,39 +316,16 @@ QuakeWebTools.MD5Mesh.prototype._parseSurface = function(reader) {
 * them relative to each bone, ready to follow the skeleton.
 */
 QuakeWebTools.MD5Mesh.prototype._buildNormals = function() {
-  var rotate = QuakeWebTools.MD5.rotate;
+  var MD5 = QuakeWebTools.MD5;
   this.pose(null);
 
   this.surfaces.forEach(function(surface) {
-    var pos = surface.vertices;
-    var shared = {}; // vertices split along texture seams share one normal
-    var keys = surface.verts.map(function(vert, v) {
-      var key = [0, 1, 2].map(function(axis) { return Math.round(pos[v * 3 + axis] * 1000); }).join();
-      shared[key] = shared[key] || [0, 0, 0];
-      return key;
-    });
-
-    for (var i = 0; i < surface.indices.length; i += 3) {
-      var a = surface.indices[i], b = surface.indices[i + 1], c = surface.indices[i + 2];
-      var ab = [0, 1, 2].map(function(axis) { return pos[b * 3 + axis] - pos[a * 3 + axis]; });
-      var ac = [0, 1, 2].map(function(axis) { return pos[c * 3 + axis] - pos[a * 3 + axis]; });
-      // triangles are wound clockwise
-      var normal = [
-        ac[1] * ab[2] - ac[2] * ab[1],
-        ac[2] * ab[0] - ac[0] * ab[2],
-        ac[0] * ab[1] - ac[1] * ab[0]
-      ];
-      [a, b, c].forEach(function(v) {
-        for (var axis = 0; axis < 3; ++axis) shared[keys[v]][axis] += normal[axis];
-      });
-    }
-
+    var normals = MD5.smoothNormals(surface.vertices, surface.indices);
     surface.verts.forEach(function(vert, v) {
-      var n = shared[keys[v]];
-      var length = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1;
       for (var w = vert.start; w < vert.start + vert.count; ++w) {
         var q = this.joints[surface.weights[w].joint].q;
-        surface.weights[w].normal = rotate([-q[0], -q[1], -q[2], q[3]], n[0] / length, n[1] / length, n[2] / length);
+        surface.weights[w].normal =
+          MD5.rotate([-q[0], -q[1], -q[2], q[3]], normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
       }
     }, this);
   }, this);
@@ -295,15 +363,20 @@ QuakeWebTools.MD5Mesh.prototype.pose = function(joints) {
       surface.normals[v * 3 + 1] = ny;
       surface.normals[v * 3 + 2] = nz;
     }
-
-    if (this._group) {
-      var attributes = this._group.children[s].geometry.attributes;
-      attributes.position.array.set(surface.vertices);
-      attributes.position.needsUpdate = true;
-      attributes.normal.array.set(surface.normals);
-      attributes.normal.needsUpdate = true;
-    }
   }
+  this._updateGroup();
+};
+
+/** Copy the current pose to the meshes on screen, if there are any. */
+QuakeWebTools.MD5Mesh.prototype._updateGroup = function() {
+  if (!this._group) return;
+  this.surfaces.forEach(function(surface, s) {
+    var attributes = this._group.children[s].geometry.attributes;
+    attributes.position.array.set(surface.vertices);
+    attributes.position.needsUpdate = true;
+    attributes.normal.array.set(surface.normals);
+    attributes.normal.needsUpdate = true;
+  }, this);
 };
 
 QuakeWebTools.MD5Mesh.prototype._getBounds = function() {
