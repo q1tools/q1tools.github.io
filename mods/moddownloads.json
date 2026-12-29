@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-28",
   "mods": [
     {
       "id": "ad",
@@ -112,13 +112,13 @@
     {
       "id": "dmd",
       "title": "Deathmatch Dimension",
-      "tag": "dmd-1.02",
+      "tag": "dmd-1.03",
       "install_dir": "dmd",
       "size": "28.7 MB",
       "asset": {
         "filename": "dmd.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/dmd-1.02/dmd.zip",
-        "sha256": "1a4af10a3df46f9c991cd3bbd5a71dd8995788a800bf2b9c2a2bd3615e8ec0a2",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/dmd-1.03/dmd.zip",
+        "sha256": "64cae5252e5272572c5ab1a223c775e679364a597ab601fae1b0822cf18ffd09",
         "size": "28.7 MB"
       }
     },
@@ -164,14 +164,14 @@
     {
       "id": "eoe",
       "title": "Epochs of Enmity",
-      "tag": "eoe-1.0",
+      "tag": "eoe-1.1",
       "install_dir": "eoe",
-      "size": "91.1 MB",
+      "size": "86.2 MB",
       "asset": {
-        "filename": "eoe.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/eoe-1.0/eoe.zip",
-        "sha256": "78039e2132b59dd08a8ddb19340c0e0606d4e7eeacb0d9c4e323ca98e694d57e",
-        "size": "91.1 MB"
+        "filename": "eoe1.1.zip",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/eoe-1.1/eoe1.1.zip",
+        "sha256": "bccad6606d160c2cb337b4eb7a5e7e593bf7d18e80530dcf9b76e97d4228dcb0",
+        "size": "86.2 MB"
       }
     },
     {
@@ -606,14 +606,14 @@
     {
       "id": "sj3",
       "title": "Sewer Jam 3",
-      "tag": "sewerjam3-1.0",
+      "tag": "sewerjam3-1.1",
       "install_dir": "sewerjam3",
-      "size": "340 MB",
+      "size": "338 MB",
       "asset": {
         "filename": "sewerjam3.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/sewerjam3-1.0/sewerjam3.zip",
-        "sha256": "01b8e963107e73b33275eb77819bee9aa74ae7b4cf9676e2f8f58dcd0831f17f",
-        "size": "340 MB"
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/sewerjam3-1.1/sewerjam3.zip",
+        "sha256": "abe2b2a33eb68eee31fd9381e918542ac2fc2343b576ea9e5e4a248e93e1574d",
+        "size": "338 MB"
       }
     },
     {
@@ -697,13 +697,13 @@
     {
       "id": "tremor",
       "title": "Tremor",
-      "tag": "tremor-1.04",
+      "tag": "tremor-1.06",
       "install_dir": "tremor",
       "size": "105 MB",
       "asset": {
         "filename": "tremor.zip",
-        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/tremor-1.04/tremor.zip",
-        "sha256": "3f994a3915b4a664d08ec176106dfc19a6e403517c40a1240a80418549494c00",
+        "url": "https://github.com/q1tools/q1tools.github.io/releases/download/tremor-1.06/tremor.zip",
+        "sha256": "222f416c9be651a7c944356270f62ddf269cc66c2d06e978b603fea1557cc4a3",
         "size": "105 MB"
       }
     },
