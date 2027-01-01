@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2027-01-01",
   "mods": [
     {
       "id": "ad",
@@ -203,18 +203,18 @@
     {
       "id": "hrot_jam",
       "title": "HROT Jam",
-      "tag": "hrot_jam-20261203",
+      "tag": "hrot_jam-20261231",
       "install_dir": "hrot_jam",
       "description": "HROT-inspired Quake total conversion and community jam, with 23 maps plus a start map.",
-      "size": "392 MB",
+      "size": "389 MB",
       "asset": {
         "filename": "hrot_jam.zip",
-        "url": "https://www.slipseer.com/index.php?resources/hrot-jam.687/download",
-        "sha256": "9561950241e36a568672721da5735cbdf0816558b330aeb397a0d8c9b84eff5e",
-        "size": "392 MB",
-        "size_bytes": 410657131
+        "url": "https://www.slipseer.com/index.php?resources/hrot-jam-quad-pack-update.687/version/1387/download&file=9052",
+        "sha256": "d915e92858c4c418efa62673e3d0af4e85e5461be518b5127bab83f2540983eb",
+        "size": "389 MB",
+        "size_bytes": 408003954
       },
-      "source_url": "https://www.slipseer.com/index.php?resources/hrot-jam.687/"
+      "source_url": "https://www.slipseer.com/index.php?resources/hrot-jam-quad-pack-update.687/"
     },
     {
       "id": "hwjam2",
